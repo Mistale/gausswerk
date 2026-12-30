@@ -112,6 +112,11 @@ pub(crate) fn input(input: &InputEvent) -> Result<(), String> {
             preview.set_flatten(0.25)?;
             preview.set_opacity(Some(0.75))?;
             preview.set_only_selected(true);
+            let purple = preview.set_look(&TintLook::new((0.5, 0.0, 9.0)));
+            refused.push(purple.err().unwrap_or_default());
+            let look = TintLook::new((0.0, 1.0, 0.0));
+            look.set_pattern(Some(names::tint_pattern::FALLING_STRIPES))?;
+            preview.set_look(&look)?;
             // So are gizmos that can't be shown, each with its reason.
             let bad = [
                 GizmoTransform {

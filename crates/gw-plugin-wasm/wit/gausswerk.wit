@@ -45,7 +45,7 @@
 // (`tests/compat.rs`) checks that a guest built for any of them still fits
 // this one.
 
-package gausswerk:plugin@0.3.0;
+package gausswerk:plugin@0.3.1;
 
 interface types {
     // A point in the scene (world space unless said otherwise).
@@ -133,6 +133,22 @@ interface types {
         // Up to 16 values, `param(k)` in the shader; none at first. Fails
         // for more, keeping those it had.
         set-params: func(params: list<tuple<f32, f32, f32, f32>>) -> result<_, string>;
+    }
+
+    // What marked splats look like (`app-control.show-splat-tint`,
+    // `tool-control.hit-preview.set-look`): their own colors moved toward
+    // `color`, with a pattern in it over them or not. The host copies it when
+    // it's handed over, which fails for a color outside 0 to 1.
+    resource tint-look {
+        constructor(color: rgb);
+        // How far the splats go from their own color to this one, 0 to 1:
+        // 0.6 until set, or 0.15 under a pattern.
+        set-fill: func(fill: f32) -> result<_, string>;
+        // The pattern, of a size on screen, or none, as at first:
+        // `rising-stripes` (/) or `falling-stripes` (\). Selections are flat
+        // colors, any the user likes, so a pattern can't be taken for one.
+        // More may come: an unknown one fails.
+        set-pattern: func(pattern: option<string>) -> result<_, string>;
     }
 
     // An object of the scene, as the outliner lists them: its kind by
@@ -2308,10 +2324,10 @@ interface selecting {
 // text for the clipboard. Asked for
 // during the calls that may edit (see `editing`) but `run-job`, done once the
 // call returns, after its edits, in the order asked; asked for at any other
-// time, they fail, but for `status`, the splat colors and the face tint, which a job
+// time, they fail, but for `status`, the splat colors and the tints, which a job
 // can ask for too.
 interface app-control {
-    use types.{shader, object-ref, point, quaternion, rgb, face-set};
+    use types.{shader, object-ref, point, quaternion, rgb, face-set, splat-set, tint-look};
     use host.{setting-value};
 
     // Where the camera looked when the call was made (`focus`).
@@ -2383,6 +2399,16 @@ interface app-control {
     show-face-tint: func(faces: face-set, color: rgb) -> result<_, string>;
     // Draws the faces as they are again.
     clear-face-tint: func() -> result<_, string>;
+    // Marks `splats` in `look` from now on, over the selection's highlight,
+    // ending as `show-splat-colors`' do. `name` is the plugin's own for the
+    // mark: another by the same name replaces it, so it can have several
+    // (a tool's object and its surroundings), 4 at most. A fifth takes the
+    // place of the one set longest ago. Where they overlap, the one set last
+    // shows. Sets by name (`selected`, ...) are what they name now. Fails for
+    // a layer that isn't there.
+    show-splat-tint: func(name: string, splats: splat-set, look: borrow<tint-look>) -> result<_, string>;
+    // Ends the mark `name`, if there's one.
+    clear-splat-tint: func(name: string) -> result<_, string>;
     // Picks a tool, or with `none` no tool, as the user would: one of the
     // plugin's own by the `id` it was added with, or any plugin's by its
     // plugin's id and its own ("gausswerk.select/box-select";
@@ -2492,7 +2518,7 @@ interface app-control {
 // once the call returns, as `start-job` is. Asked for at any other time,
 // they fail. With what the tool is lent about its strokes, picks and gizmo.
 interface tool-control {
-    use types.{point, pixel, vector, quaternion, rgb, selection-mode, face-bits, face-ref};
+    use types.{point, pixel, vector, quaternion, rgb, selection-mode, face-bits, face-ref, tint-look};
 
     // Asks the GPU for the surface seen at `at`: the nearest splat or mesh
     // there. The answer comes to `tools.picked` with `tag` (the tool's to
@@ -2623,6 +2649,10 @@ interface tool-control {
         // Shows only the selected hits painted, for a tool that only changes
         // the selection's splats. Off at first.
         set-only-selected: func(on: bool);
+        // Shows the hits marked in `look` rather than painted, whatever the
+        // rest says: for a tool whose strokes point splats out, which it can
+        // go on marking with `app-control.show-splat-tint`.
+        set-look: func(look: borrow<tint-look>) -> result<_, string>;
     }
 
     // The splats a stroke for the tool hit, lent to `tools.hits`. Weights,

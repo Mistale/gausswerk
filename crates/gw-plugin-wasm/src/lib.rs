@@ -170,7 +170,7 @@ pub use self::widget::{
 /// The version of `wit/gausswerk.wit` this host implements. Guests built
 /// for it or an earlier 0.3 version load; others (0.1, 0.2, a later 0.3)
 /// are refused with a message saying so.
-pub const WIT_VERSION: &str = "0.3.0";
+pub const WIT_VERSION: &str = "0.3.1";
 
 mod bindings {
     // Generates Rust types for the WIT records and variants, a `Host` trait
@@ -189,6 +189,7 @@ mod bindings {
         // The host's types behind the resources it lends.
         with: {
             "gausswerk:plugin/types.shader": crate::Shader,
+            "gausswerk:plugin/types.tint-look": crate::tint::LookDraft,
             "gausswerk:plugin/host.document": crate::host::LentDocument,
             "gausswerk:plugin/host.layer": crate::host::LentLayer,
             "gausswerk:plugin/host.app-event": crate::host::LentAppEvent,
@@ -291,8 +292,11 @@ pub enum Action {
     /// None draws the splats as they are again.
     SetSplatColors(Option<Shader>),
     /// Faces of meshes drawn in a display color; none draws them as they are
-    /// again. The host's to do ([`Instance::keep_tint`]), not the app's.
+    /// again. The host's to do ([`Instance::keep_tints`]), not the app's.
     SetFaceTint(Option<gw_plugin_api::FaceTint>),
+    /// Splats marked by the plugin's name for the mark; none ends it. The
+    /// host's to do too.
+    SetSplatTint(String, Option<gw_plugin_api::SplatTint>),
     Status(String),
     /// What a job left out (`job-control.warn`).
     Warn(gw_plugin_api::Message),
@@ -304,7 +308,11 @@ impl Action {
     fn only_shows(&self) -> bool {
         matches!(
             self,
-            Self::SetSplatColors(_) | Self::SetFaceTint(_) | Self::Status(_) | Self::Warn(_)
+            Self::SetSplatColors(_)
+                | Self::SetFaceTint(_)
+                | Self::SetSplatTint(..)
+                | Self::Status(_)
+                | Self::Warn(_)
         )
     }
 }

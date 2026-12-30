@@ -17,6 +17,8 @@ only.
 
 - `ctx.tint_splats` marks splats for a frame, as `tint_faces` does faces: in a color, or with stripes,
   which no selection has. `PaintPreview::marked` shows what a stroke hits the same way.
+- Sandboxed plugins (contract 0.3.1) mark splats too: `app-control.show-splat-tint` with a `tint-look`,
+  and `hit-preview.set-look` for a stroke. Plugins built for 0.3.0 load as before.
 
 ## 0.9.0 (2026-12-30)
 

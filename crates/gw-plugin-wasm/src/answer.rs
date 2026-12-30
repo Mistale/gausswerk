@@ -340,7 +340,7 @@ impl Instance {
                 }
                 Ok(mut reply) if answer.one_step => {
                     self.hear_preview(from, &mut reply);
-                    self.keep_tint(Some(from), doc, &mut reply.actions);
+                    self.keep_tints(Some(from), doc, &mut reply.actions);
                     let Reply {
                         actions,
                         edits,
@@ -366,7 +366,7 @@ impl Instance {
                 }
                 Ok(mut reply) => {
                     self.hear_preview(from, &mut reply);
-                    self.keep_tint(Some(from), doc, &mut reply.actions);
+                    self.keep_tints(Some(from), doc, &mut reply.actions);
                     // Asked for by the frame hook, after the answers.
                     self.keep_asks(from, &mut reply);
                     // Set by the panel, next frame.
@@ -386,7 +386,7 @@ impl Instance {
         while let Some(Answer { from, reply, .. }) = self.shows.next() {
             match reply {
                 Ok(mut reply) if reply.is_for(doc) => {
-                    self.keep_tint(Some(&from), doc, &mut reply.actions);
+                    self.keep_tints(Some(&from), doc, &mut reply.actions);
                     self.finish(&from, reply, ctx);
                 }
                 Ok(_) => log::info!("{}: dropped an answer for a closed document", from.name),
@@ -457,8 +457,8 @@ impl WasmFrameHook {
             }
         }
         if ctx.can_edit() {
-            // A job's are nobody's in particular: its tint stays.
-            (self.instance).keep_tint(None, ctx.document(), &mut self.gpu);
+            // A job's are nobody's in particular: its tints stay.
+            (self.instance).keep_tints(None, ctx.document(), &mut self.gpu);
             for action in self.gpu.drain(..) {
                 self.instance.apply_gpu(action, ctx);
             }
@@ -517,7 +517,7 @@ impl FrameHook for WasmFrameHook {
         let instance = &self.instance;
         instance.do_answers(ui, ctx);
         let previews = &instance.previews;
-        instance.tint.show(ctx, |panel| previews.is_shown(panel));
+        instance.tints.show(ctx, |panel| previews.is_shown(panel));
         previews.show_panels(ctx);
         // After the answers, which may have set the view: this frame's calls
         // are sent with it.

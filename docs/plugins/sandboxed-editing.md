@@ -132,6 +132,7 @@ A tool finds faces with a stroke (`stroke-step.with-faces`, then `stroke-hits.fa
 |---|---|
 | Tell the user something | `status`, `notify`, `notify-with-details` |
 | Color the splats, without editing | `show-splat-colors`, `clear-splat-colors` |
+| Mark some splats, in a color or in stripes | `show-splat-tint`, `clear-splat-tint`, with a `tint-look` |
 | Pick a tool, panel, layer or object | `set-tool`, `show-panel`, `set-active-layer`, `set-active-object` |
 | Move the camera | `move-camera` |
 | Read or change how the scene is shown | `view-setting`, `set-view-setting` |

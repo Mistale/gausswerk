@@ -207,6 +207,9 @@ selection. The tool's strokes and gizmo follow them by themselves.
   the splat behind the one clicked (`set-behind`).
 - **Get a stroke's hits** instead, to do something else with them, as the Erase Brush does. A pen's
   `pressure` comes with the pointer.
+- **Show what a stroke hits** while it's drawn (`stroke-step.preview`): painted, or marked with
+  `set-look`. Stripes can't be taken for a selection. To keep the marks after, use
+  `app-control.show-splat-tint`.
 - **Pick a point** on the surface.
 - **Show a gizmo**, which can snap (`gizmo.set-snap`), as in `box_select.rs`.
 

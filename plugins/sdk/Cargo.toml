@@ -3,7 +3,7 @@ name = "gausswerk-plugin"
 description = "Write sandboxed Gausswerk plugins in Rust: the bindings of the app's WIT file, a trait to implement and helpers"
 # The contract version it's built from: the `package` line of
 # crates/gw-plugin-wasm/wit/gausswerk.wit.
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 license = "MIT"
 

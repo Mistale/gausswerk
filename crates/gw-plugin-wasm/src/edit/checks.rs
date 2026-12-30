@@ -195,3 +195,19 @@ pub(super) fn into_cloud(values: SplatValues, n: usize) -> SplatCloud {
         ..SplatCloud::with_capacity(n, 0)
     }
 }
+
+/// The color `rgb`, if each channel is 0 to 1, or why not.
+pub(crate) fn color_from((r, g, b): (f32, f32, f32)) -> Result<Vec3, String> {
+    match [r, g, b].iter().all(|c| (0.0..=1.0).contains(c)) {
+        true => Ok(Vec3::new(r, g, b)),
+        false => Err(format!("a color of {r}, {g}, {b} (0 to 1 each expected)")),
+    }
+}
+
+/// `value` if it's 0 to 1, named `what` in why not.
+pub(crate) fn unit(what: &str, value: f32) -> Result<f32, String> {
+    match (0.0..=1.0).contains(&value) {
+        true => Ok(value),
+        false => Err(format!("a {what} of {value} (0 to 1 expected)")),
+    }
+}

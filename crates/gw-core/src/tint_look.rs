@@ -57,4 +57,12 @@ pub enum TintPattern {
 
 impl TintPattern {
     pub const ALL: [Self; 2] = [Self::RisingStripes, Self::FallingStripes];
+
+    /// What sandboxed plugins ask for it by.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::RisingStripes => "rising-stripes",
+            Self::FallingStripes => "falling-stripes",
+        }
+    }
 }

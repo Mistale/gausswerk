@@ -46,7 +46,6 @@ mod contract;
 mod dialogs;
 mod edits;
 mod events;
-mod face_tint;
 mod formats;
 mod host;
 mod jobs;
@@ -62,6 +61,7 @@ mod panels;
 mod previews;
 mod ranges;
 mod seen_color;
+mod tints;
 mod tools;
 mod views;
 

@@ -650,7 +650,7 @@ impl WasmTool {
         let from = self.caller();
         self.instance.keep_asks(&from, &mut reply);
         self.instance.hear_preview(&from, &mut reply);
-        (self.instance).keep_tint(Some(&from), ctx.document(), &mut reply.actions);
+        (self.instance).keep_tints(Some(&from), ctx.document(), &mut reply.actions);
         self.instance.finish(&from, reply, ctx);
         if let Some(mut stroke) = asked.stroke {
             match stroke.begin {

@@ -13,9 +13,10 @@ import { componentize } from "componentize-qjs";
 process.chdir(import.meta.dirname);
 const out = "gw_wasm_js.wasm";
 
-// The app's contract, next to this example's world, which names it.
+// The app's contract, next to this example's world, in the version that and
+// src/ name: a plugin loads in every app with that version or a later 0.3.
 mkdirSync("wit/deps", { recursive: true });
-cpSync("../../crates/gw-plugin-wasm/wit/gausswerk.wit", "wit/deps/gausswerk.wit");
+cpSync("../../crates/gw-plugin-wasm/wit-released/0.3.0.wit", "wit/deps/gausswerk.wit");
 
 // The contract's types, for the compiler and the editor.
 rmSync("types", { recursive: true, force: true });

@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	// The app's contract, which this example's world (wit/world.wit) names.
-	contract  = "../../crates/gw-plugin-wasm/wit/gausswerk.wit"
+	// The app's contract, in the version this example's world (wit/world.wit)
+	// names: a plugin loads in every app with that version or a later 0.3.
+	contract  = "../../crates/gw-plugin-wasm/wit-released/0.3.0.wit"
 	world     = "gausswerk:go-example/plugin"
 	component = "gw_wasm_go.wasm"
 )

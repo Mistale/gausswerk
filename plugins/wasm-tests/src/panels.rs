@@ -108,6 +108,9 @@ pub(crate) fn view(panel: &str, ui: &Ui) -> Result<(), String> {
         "tint" => {
             ui.button("tint", "Tint");
             ui.button("clear", "Clear");
+            ui.button("mark", "Mark");
+            ui.button("more", "Mark More");
+            ui.button("unmark", "Unmark");
         }
         "widgets" => {
             let amount = ui.number("amount", "Amount", w.amount);
@@ -179,8 +182,17 @@ pub(crate) fn update(panel: &str, event: &Event) -> Result<(), String> {
 /// The Tint Test's buttons: Tint asks for one with no color and one of a
 /// primitive that isn't there too, and says why they're refused.
 fn update_tint(event: &Event) -> Result<(), String> {
-    if event.id() == "clear" {
-        return app_control::clear_face_tint();
+    match event.id().as_str() {
+        "clear" => return app_control::clear_face_tint(),
+        "mark" => return mark_splats(),
+        "more" => {
+            let look = TintLook::new((0.0, 1.0, 1.0));
+            return ["a", "b", "c"].iter().try_for_each(|name| {
+                app_control::show_splat_tint(name, &SplatSet::Selected, &look)
+            });
+        }
+        "unmark" => return app_control::clear_splat_tint("rest"),
+        _ => {}
     }
     app_control::show_face_tint(&FaceSet::Selected, (0.0, 1.0, 0.0))?;
     let nowhere = FaceSet::Faces(vec![FaceBits {
@@ -194,6 +206,28 @@ fn update_tint(event: &Event) -> Result<(), String> {
         app_control::show_face_tint(&nowhere, (1.0, 0.0, 0.0)),
     ]
     .map(|r| r.err().unwrap_or_default());
+    app_control::status(&refused.join("; "))
+}
+
+/// Marks two splats and one that isn't there in stripes, and the rest in a
+/// color; and says why looks and marks that can't be had are refused.
+fn mark_splats() -> Result<(), String> {
+    let stripes = TintLook::new((1.0, 0.0, 0.0));
+    stripes.set_pattern(Some(names::tint_pattern::RISING_STRIPES))?;
+    let two = SplatSet::Indices(vec![0, 1, 1_000_000]);
+    app_control::show_splat_tint("object", &two, &stripes)?;
+    let flat = TintLook::new((0.0, 0.0, 1.0));
+    flat.set_pattern(Some(names::tint_pattern::FALLING_STRIPES))?;
+    flat.set_pattern(None)?;
+    flat.set_fill(0.25)?;
+    let refused = [
+        flat.set_fill(2.0),
+        flat.set_pattern(Some("plaid")),
+        app_control::show_splat_tint("rest", &two, &TintLook::new((2.0, 0.0, 0.0))),
+        app_control::show_splat_tint("rest", &SplatSet::Layer(77), &flat),
+    ]
+    .map(|r| r.err().unwrap_or_default());
+    app_control::show_splat_tint("rest", &SplatSet::Unselected, &flat)?;
     app_control::status(&refused.join("; "))
 }
 

@@ -1,8 +1,8 @@
 //! The settings `paint-splats` paints with: the `paint` resource.
 
-use gw_plugin_api::glam::Vec3;
 use gw_plugin_api::gw_core::paint::{Paint, PaintMode};
 
+use super::checks::color_from;
 use crate::bindings::gausswerk::plugin::editing::HostPaint;
 use crate::engine::{self, HostResult, Resource};
 use crate::host::State;
@@ -37,13 +37,7 @@ impl PaintSettings {
         value: f32,
         set: impl FnOnce(&mut Paint, f32),
     ) -> Result<(), String> {
-        match (0.0..=1.0).contains(&value) {
-            true => {
-                set(&mut self.0, value);
-                Ok(())
-            }
-            false => Err(format!("a {name} of {value} (0 to 1 expected)")),
-        }
+        super::checks::unit(name, value).map(|value| set(&mut self.0, value))
     }
 }
 
@@ -58,18 +52,14 @@ impl HostPaint for State {
         color: Option<(f32, f32, f32)>,
     ) -> HostResult {
         let settings = self.table.get_mut(&paint)?;
-        let Some((r, g, b)) = color else {
+        let Some(color) = color else {
             settings.0.recolor = false;
             return Ok(Ok(()));
         };
-        if ![r, g, b].iter().all(|c| (0.0..=1.0).contains(c)) {
-            return Ok(Err(format!(
-                "a color of {r}, {g}, {b} (0 to 1 each expected)"
-            )));
-        }
-        settings.0.recolor = true;
-        settings.0.color = Vec3::new(r, g, b);
-        Ok(Ok(()))
+        Ok(color_from(color).map(|color| {
+            settings.0.recolor = true;
+            settings.0.color = color;
+        }))
     }
 
     fn set_mode(&mut self, paint: Resource<PaintSettings>, mode: String) -> HostResult {

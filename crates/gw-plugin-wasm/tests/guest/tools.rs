@@ -1,8 +1,8 @@
 //! Tools: strokes, boxes, keys, bad answers, picking the surface, gizmos,
 //! nudges and settings.
 
-use gw_plugin_api::gw_core::DepthLimit;
 use gw_plugin_api::gw_core::paint::{Paint, PaintMode};
+use gw_plugin_api::gw_core::{DepthLimit, TintLook, TintPattern};
 use gw_plugin_api::{RunState, StrokeResult, ToolAbout};
 
 use super::*;
@@ -739,6 +739,8 @@ fn a_tools_bad_answers_are_turned_away_with_what_they_asked_for() {
         opacity: 0.75,
     };
     assert_eq!((preview.paint, preview.only_selected), (paint, true));
+    let look = TintLook::patterned(Vec3::Y, TintPattern::FallingStripes);
+    assert_eq!(preview.look, Some(look));
     let status = harness.state_mut().status().unwrap();
     assert!(status.starts_with("hover; "), "{status}");
     // It asked for a box behind another, a preview outside a stroke's first
@@ -747,6 +749,7 @@ fn a_tools_bad_answers_are_turned_away_with_what_they_asked_for() {
         "only a click takes a splat behind another",
         "only the step that begins a stroke for the tool is previewed",
         "a strength of NaN",
+        "a color of 0.5, 0, 9",
     ] {
         assert!(status.contains(why), "{why} in {status}");
     }

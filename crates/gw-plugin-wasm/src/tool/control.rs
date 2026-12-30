@@ -14,10 +14,12 @@ use super::{
 use crate::bindings::gausswerk::plugin::tool_control::{self, GizmoTransform, ScreenShape};
 use crate::bindings::gausswerk::plugin::types::{FaceBits, FaceRef, SelectionMode as WitMode};
 use crate::bindings::gausswerk::plugin::viewport::InputKind;
+use crate::edit::checks::{color_from, unit};
 use crate::engine;
 use crate::engine::{HostResult, Resource, format_err};
 use crate::gizmo::{self, GizmoHandle, Request};
 use crate::host::{self, State};
+use crate::tint::LookDraft;
 use crate::viewport::Camera;
 
 impl tool_control::Host for State {
@@ -167,29 +169,17 @@ impl tool_control::HostStrokeStep for State {
     }
 }
 
-/// `value` if it's 0 to 1, named `what` in why not.
-fn unit(what: &str, value: f32) -> Result<f32, String> {
-    match (0.0..=1.0).contains(&value) {
-        true => Ok(value),
-        false => Err(format!("a {what} of {value} (0 to 1 expected)")),
-    }
-}
-
 impl tool_control::HostHitPreview for State {
     fn set_color(&mut self, _: Resource<HitPreview>, color: Option<(f32, f32, f32)>) -> HostResult {
         let paint = &mut self.tool.preview()?.paint;
-        let Some((r, g, b)) = color else {
+        let Some(color) = color else {
             paint.recolor = false;
             return Ok(Ok(()));
         };
-        if ![r, g, b].iter().all(|c| (0.0..=1.0).contains(c)) {
-            return Ok(Err(format!(
-                "a color of {r}, {g}, {b} (0 to 1 each expected)"
-            )));
-        }
-        paint.recolor = true;
-        paint.color = Vec3::new(r, g, b);
-        Ok(Ok(()))
+        Ok(color_from(color).map(|color| {
+            paint.recolor = true;
+            paint.color = color;
+        }))
     }
 
     fn set_mode(&mut self, _: Resource<HitPreview>, mode: String) -> HostResult {
@@ -222,6 +212,12 @@ impl tool_control::HostHitPreview for State {
     fn set_only_selected(&mut self, _: Resource<HitPreview>, on: bool) -> engine::Result<()> {
         self.tool.preview()?.only_selected = on;
         Ok(())
+    }
+
+    fn set_look(&mut self, _: Resource<HitPreview>, look: Resource<LookDraft>) -> HostResult {
+        let look = self.table.get(&look)?.look();
+        let preview = self.tool.preview()?;
+        Ok(look.map(|look| preview.look = Some(look)))
     }
 
     fn drop(&mut self, _: Resource<HitPreview>) -> engine::Result<()> {

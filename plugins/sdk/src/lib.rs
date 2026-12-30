@@ -112,7 +112,7 @@ pub mod prelude {
     pub use crate::registry::{
         Command, CommandValues, Format, MenuItem, Panel, Param, Registrar, Tool,
     };
-    pub use crate::types::{Pixel, Point, Rgb, Rgba, SelectionMode, Shader, SplatSet};
+    pub use crate::types::{Pixel, Point, Rgb, Rgba, SelectionMode, Shader, SplatSet, TintLook};
     pub use crate::viewport::{Camera, HandleDrag, InputEvent, InputKind, Mark, Painter};
     pub use crate::widgets::{
         CommandAction, DropPlace, Event, Fold, Picture, SectionRow, Ui, Widget, make_picture,

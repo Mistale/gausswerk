@@ -59,6 +59,9 @@ The plugin holds the QuickJS engine, which interprets your code:
 Your WIT world names the app's contract, and exports what the plugin provides:
 `plugins/wasm-go/wit/world.wit` is one. The contract's WIT file goes in `wit/deps/` beside it.
 
+**Take the oldest version that has what you use**, from `crates/gw-plugin-wasm/wit-released/`. Your plugin
+loads in every app with that version or a later 0.3.
+
 Export only what you use: the app looks for each interface on its own, and requires only `about`.
 
 ### Give handles back

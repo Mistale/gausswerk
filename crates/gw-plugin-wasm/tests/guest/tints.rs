@@ -1,9 +1,9 @@
-//! Faces of meshes from a tool's strokes and picks, and the tint
-//! (`app-control.show-face-tint`) that marks them.
+//! Faces of meshes from a tool's strokes and picks, and the tints that mark
+//! them and splats (`app-control.show-face-tint`, `show-splat-tint`).
 
 use gw_plugin_api::StrokeUse;
-use gw_plugin_api::gw_core::Faces;
 use gw_plugin_api::gw_core::faces::{FaceFlag, PlacedPrimitive};
+use gw_plugin_api::gw_core::{Faces, Splats, TintLook, TintPattern};
 
 use super::mesh_faces::{flagged, with_faces};
 use super::tools::{ToolApp, step_answered, tool_harness};
@@ -173,4 +173,69 @@ fn a_panels_tint_shows_while_its_open() {
     assert_eq!(named(&mut harness), Some(Faces::Selected));
     harness.state_mut().doc = with_faces();
     assert_eq!(named(&mut harness), None);
+}
+
+#[test]
+fn a_panels_marks_on_splats_go_by_their_names() {
+    let Some(plugin) = load_tests(limits()) else {
+        return;
+    };
+    let mut app = App::new(plugin, "Tint Test");
+    app.registry.register(load(limits()).unwrap());
+    let mut harness = harness(app);
+    harness.run();
+    // Each mark's splats and look, in the order they're drawn.
+    let marked = |harness: &mut Harness<'_, App>| -> Vec<(Splats, TintLook)> {
+        harness.state_mut().actions.clear();
+        harness.step();
+        (harness.state().actions.iter())
+            .filter_map(|a| match a {
+                ToolAction::TintSplats(tint) => Some((tint.splats.clone(), tint.look)),
+                _ => None,
+            })
+            .collect()
+    };
+    harness.get_by_label("Mark").click();
+    harness.run();
+    let said = harness.state().actions.iter().find_map(|a| match a {
+        ToolAction::Say(said) => Some(said.clone()),
+        _ => None,
+    });
+    let said = said.expect("why the others were refused");
+    for why in [
+        "a fill of 2 (0 to 1 expected)",
+        "no pattern `plaid`",
+        "a color of 2, 0, 0",
+        "77",
+    ] {
+        assert!(said.contains(why), "{why} in {said}");
+    }
+    let mut flat = TintLook::new(Vec3::Z);
+    flat.fill = 0.25;
+    let object = (
+        Splats::Indices(vec![0, 1]),
+        TintLook::patterned(Vec3::X, TintPattern::RisingStripes),
+    );
+    let rest = (Splats::Unselected, flat);
+    assert_eq!(marked(&mut harness), [object, rest.clone()]);
+
+    // Three more are one too many: the one set longest ago goes.
+    harness.get_by_label("Mark More").click();
+    harness.run();
+    let more = (Splats::Selected, TintLook::new(Vec3::new(0.0, 1.0, 1.0)));
+    let expected = [rest, more.clone(), more.clone(), more.clone()];
+    assert_eq!(marked(&mut harness), expected);
+
+    harness.state_mut().panel = "Brightness";
+    assert_eq!(marked(&mut harness), [], "another panel is open");
+    harness.state_mut().panel = "Tint Test";
+    assert_eq!(marked(&mut harness), expected);
+
+    harness.get_by_label("Unmark").click();
+    harness.run();
+    assert_eq!(marked(&mut harness), [more.clone(), more.clone(), more]);
+
+    // Another scene has none of its splats.
+    harness.state_mut().doc = document();
+    assert_eq!(marked(&mut harness), []);
 }

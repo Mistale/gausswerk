@@ -262,6 +262,11 @@ fn made_sets() -> Vec<Set> {
             plain(names_of(&crate::edit::paint::paint_modes())),
         ),
         (
+            "tint-pattern",
+            "Patterns over marked splats: `types.tint-look.set-pattern`.",
+            plain(names_of(&crate::tint::patterns())),
+        ),
+        (
             "view-output",
             "What views are drawn as: `requests.ask-views`.",
             plain(names_of(&crate::views::OUTPUTS)),

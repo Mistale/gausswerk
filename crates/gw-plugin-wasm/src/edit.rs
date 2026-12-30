@@ -526,7 +526,7 @@ impl selecting::Host for State {
 
 impl State {
     /// The splats `set` names, but those past the end of the document.
-    fn which(&self, set: SplatSet) -> HostResult<Which> {
+    pub(crate) fn which(&self, set: SplatSet) -> HostResult<Which> {
         Ok(Ok(match set {
             SplatSet::Indices(indices) => Which::Indices(within(indices, self.edit.splats()?)),
             SplatSet::All => Which::All,

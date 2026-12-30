@@ -42,10 +42,7 @@ impl Labeled {
 /// The bytes `edit`'s lists and text hold.
 fn bytes(edit: &Edit) -> usize {
     match edit {
-        Edit::Select { splats, .. } | Edit::SetStates { splats, .. } => match splats {
-            Which::Indices(list) | Which::Mask(list) => size_of_val(&list[..]),
-            _ => 0,
-        },
+        Edit::Select { splats, .. } | Edit::SetStates { splats, .. } => splats_bytes(splats),
         Edit::SetSplats { splats, values } => {
             let lists = [
                 optional(&values.positions),
@@ -101,6 +98,13 @@ fn bytes(edit: &Edit) -> usize {
         Edit::Deform { lattice } => size_of_val(&lattice.points[..]),
         Edit::Batch(parts) => parts.iter().map(bytes).sum(),
         // The other kinds `editing` makes are a few numbers.
+        _ => 0,
+    }
+}
+
+pub(crate) fn splats_bytes(splats: &Which) -> usize {
+    match splats {
+        Which::Indices(list) | Which::Mask(list) => size_of_val(&list[..]),
         _ => 0,
     }
 }

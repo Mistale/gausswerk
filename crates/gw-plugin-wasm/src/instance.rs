@@ -256,7 +256,7 @@ pub(crate) struct Instance {
     /// for it ([`Self::step_key`]).
     pub(crate) step_key: Cell<Option<(u64, StepKey)>>,
     pub(crate) previews: crate::preview::Previews,
-    pub(crate) tint: crate::tint::Tint,
+    pub(crate) tints: crate::tint::Tints,
 }
 
 /// A started component's store and the exports called on it, on its
@@ -619,7 +619,10 @@ impl Instance {
                 });
             }
             Action::SetSplatColors(shader) => ctx.set_splat_colors(shader.map(shader_colors)),
-            Action::SetFaceTint(_) | Action::Status(_) | Action::Warn(_) => {}
+            Action::SetFaceTint(_)
+            | Action::SetSplatTint(..)
+            | Action::Status(_)
+            | Action::Warn(_) => {}
         }
     }
 

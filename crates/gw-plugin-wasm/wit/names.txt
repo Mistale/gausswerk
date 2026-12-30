@@ -161,6 +161,10 @@ local
 paint
 tint
 
+[tint-pattern] Patterns over marked splats: `types.tint-look.set-pattern`.
+rising-stripes
+falling-stripes
+
 [view-output] What views are drawn as: `requests.ask-views`.
 color
 depth

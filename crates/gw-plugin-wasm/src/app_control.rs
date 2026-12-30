@@ -5,16 +5,16 @@
 //! edit of the plugin's. Kept in the store while a call runs, and done once it
 //! returns, after its edits and actions ([`apply`]).
 
-use gw_plugin_api::glam::{Mat4, Quat, Vec3};
+use gw_plugin_api::glam::{Mat4, Quat};
 use gw_plugin_api::{
-    ActiveObject, CameraMove, EditorContext, FaceTint, Message, Notice, StandardView,
+    ActiveObject, CameraMove, EditorContext, FaceTint, Message, Notice, SplatTint, StandardView,
 };
 
 use crate::bindings::gausswerk::plugin::app_control::Host;
 use crate::bindings::gausswerk::plugin::host::SettingValue;
-use crate::bindings::gausswerk::plugin::types::{FaceSet, ObjectRef, Quaternion};
+use crate::bindings::gausswerk::plugin::types::{FaceSet, ObjectRef, Quaternion, SplatSet};
 use crate::cause::Cause;
-use crate::edit::checks::rotation_from;
+use crate::edit::checks::{color_from, rotation_from};
 use crate::engine::{HostResult, Resource, Store};
 use crate::host::{Doc as _, State, with_document};
 use crate::registry::named;
@@ -22,6 +22,7 @@ use crate::seen::{Focus, Target};
 use crate::settings::Changed;
 use crate::settings::shared::{self, Shared};
 use crate::settings::view::{self, View};
+use crate::tint::LookDraft;
 use crate::{Action, Shader, engine};
 
 /// The most one call may ask for.
@@ -215,21 +216,44 @@ impl Host for State {
         Ok(self.edit.push_action(Action::SetSplatColors(None), 0))
     }
 
-    fn show_face_tint(&mut self, faces: FaceSet, (r, g, b): (f32, f32, f32)) -> HostResult {
-        if ![r, g, b].iter().all(|c| (0.0..=1.0).contains(c)) {
-            return Ok(Err(format!(
-                "a color of {r}, {g}, {b} (0 to 1 each expected)"
-            )));
-        }
+    fn show_face_tint(&mut self, faces: FaceSet, color: (f32, f32, f32)) -> HostResult {
+        let color = match color_from(color) {
+            Ok(color) => color,
+            Err(why) => return Ok(Err(why)),
+        };
         Ok(crate::edit::faces::which(faces)?.and_then(|faces| {
             let bytes = crate::edit::state::faces_bytes(&faces);
-            let tint = Action::SetFaceTint(Some(FaceTint::new(faces, Vec3::new(r, g, b))));
+            let tint = Action::SetFaceTint(Some(FaceTint::new(faces, color)));
             self.edit.push_action(tint, bytes)
         }))
     }
 
     fn clear_face_tint(&mut self) -> HostResult {
         Ok(self.edit.push_action(Action::SetFaceTint(None), 0))
+    }
+
+    fn show_splat_tint(
+        &mut self,
+        name: String,
+        splats: SplatSet,
+        look: Resource<LookDraft>,
+    ) -> HostResult {
+        let look = match self.table.get(&look)?.look() {
+            Ok(look) => look,
+            Err(why) => return Ok(Err(why)),
+        };
+        Ok(self.which(splats)?.and_then(|splats| {
+            let bytes = name.len() + crate::edit::state::splats_bytes(&splats);
+            let tint = Action::SetSplatTint(name, Some(SplatTint::new(splats, look)));
+            self.edit.push_action(tint, bytes)
+        }))
+    }
+
+    fn clear_splat_tint(&mut self, name: String) -> HostResult {
+        let bytes = name.len();
+        Ok(self
+            .edit
+            .push_action(Action::SetSplatTint(name, None), bytes))
     }
 
     fn set_tool(&mut self, id: Option<String>) -> HostResult {
