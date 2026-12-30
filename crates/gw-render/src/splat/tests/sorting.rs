@@ -1,6 +1,8 @@
 //! Listing and sorting the drawn splats: back to front, close depths kept
 //! apart, whatever the grid's plane, and equal depths in index order.
 
+use glam::Vec4;
+
 use super::*;
 use crate::splat::draw::{DRAW_CHUNKS, chunk_offset};
 
@@ -34,6 +36,7 @@ fn gpu_sort_orders_back_to_front() {
         max_sh_degree: 0,
         selection: None,
         selection_preview: None,
+        tints: Default::default(),
         tint_locked: true,
         layers: vec![LayerParams::default()],
         selection_transform: None,
@@ -102,6 +105,7 @@ fn perspective_keys_keep_close_depths_apart() {
         max_sh_degree: 0,
         selection: None,
         selection_preview: None,
+        tints: Default::default(),
         tint_locked: true,
         layers: vec![LayerParams::default()],
         selection_transform: None,
@@ -168,6 +172,7 @@ fn a_grid_plane_keeps_the_depth_order() {
         max_sh_degree: 0,
         selection: None,
         selection_preview: None,
+        tints: Default::default(),
         tint_locked: true,
         layers: vec![LayerParams::default()],
         selection_transform: None,
@@ -252,6 +257,7 @@ fn equal_depths_keep_index_order() {
         max_sh_degree: 0,
         selection: None,
         selection_preview: None,
+        tints: Default::default(),
         tint_locked: true,
         layers: vec![LayerParams::default()],
         selection_transform: None,

@@ -597,6 +597,7 @@ fn frame_params() -> FrameParams {
         mip_filter: false,
         selection: None,
         selection_preview: None,
+        tints: Default::default(),
         tint_locked: false,
         layers: vec![LayerParams::default()],
         selection_transform: None,

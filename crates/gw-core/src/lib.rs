@@ -29,6 +29,7 @@ mod set_splats;
 pub mod sh_bands;
 pub mod soft;
 mod tint;
+mod tint_look;
 pub mod transform;
 mod undo_check;
 
@@ -83,6 +84,7 @@ pub use self::selection::{
 };
 pub use self::set_splats::SplatValues;
 pub use self::state::{SplatState, StateFlags};
+pub use self::tint_look::{TintLook, TintPattern};
 pub use self::transform::Trs;
 pub use self::undo_check::assert_edit_undoes;
 #[cfg(test)]

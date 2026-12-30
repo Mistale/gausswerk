@@ -1234,6 +1234,72 @@ fn box_on_floor() -> (SplatCloud, usize) {
     (cloud, floor)
 }
 
+/// Separate: the splats under a stroke are striped in its color while it's
+/// painted and after, selected ones too.
+#[test]
+fn separate_marks_what_a_stroke_paints() {
+    let (cloud, _) = box_on_floor();
+    let mut harness = or_skip!(harness_with(cloud));
+    select_in_yellow(&mut harness);
+    {
+        let camera = &mut harness.state_mut().camera;
+        camera.target = Vec3::new(0.0, 0.0, 0.3);
+        camera.distance = 4.0;
+        if camera.eye().z < 0.0 {
+            camera.yaw = 0.0;
+        }
+    }
+    harness.step();
+    pick_tool(&mut harness, "Separate");
+    // How much greener than red the pixels around a point are.
+    let greens = |harness: &mut Harness<'_, GausswerkApp>, at: Pos2| -> Vec<i32> {
+        let image = harness.render().expect("render");
+        let p = at * harness.ctx.pixels_per_point();
+        let (x, y) = (p.x as u32, p.y as u32);
+        (y - 8..y + 8)
+            .flat_map(|y| (x - 8..x + 8).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let [r, g, ..] = image.get_pixel(x, y).0;
+                i32::from(g) - i32::from(r)
+            })
+            .collect()
+    };
+    let mean = |greens: &[i32]| greens.iter().sum::<i32>() / greens.len() as i32;
+    // Along the floor beside the box: looked at halfway, clear of the brush's
+    // circle at the end.
+    let a = screen_pos(&harness, Vec3::new(0.7, -0.8, 0.0));
+    let b = screen_pos(&harness, Vec3::new(0.7, 0.8, 0.0));
+    let halfway = a + (b - a) * 0.5;
+    for all_selected in [false, true] {
+        if all_selected {
+            // Drops the first stroke and its tint.
+            key(&mut harness, Key::Escape, Modifiers::NONE);
+            key(&mut harness, Key::A, Modifiers::COMMAND);
+            settle(&mut harness);
+            assert_eq!(selected(&harness), doc(&harness).len());
+        }
+        let before = mean(&greens(&mut harness, halfway));
+        press_and_move(&mut harness, a, b);
+        for _ in 0..4 {
+            harness.step();
+        }
+        let during = greens(&mut harness, halfway);
+        shot(&mut harness, &format!("separate_tint_{all_selected}"));
+        let (greener, spread) = (
+            mean(&during) - before,
+            during.iter().max().unwrap() - during.iter().min().unwrap(),
+        );
+        assert!(greener > 25, "{greener} greener");
+        assert!(spread > 60, "stripes, not a flat color: {spread} apart");
+        release(&mut harness, b);
+        settle(&mut harness);
+        harness.step();
+        let after = greens(&mut harness, halfway);
+        let off = after.iter().zip(&during).map(|(a, d)| (a - d).abs()).max();
+        assert!(off <= Some(4), "{off:?} off what it was during the stroke");
+    }
+}
+
 /// Separate: a stroke on a box and one (Ctrl) on the floor around it
 /// select the box, as one undo step.
 #[test]

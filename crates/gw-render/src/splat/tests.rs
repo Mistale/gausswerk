@@ -6,10 +6,15 @@
 
 use glam::{Mat3, Vec3};
 use gw_core::encoding::SH_C0;
-use gw_core::{SelectionShape, SplatCloud, SplatState};
+use gw_core::lattice::Lattice;
+use gw_core::{SelectionMode, SelectionShape, SplatCloud, SplatState, TintLook, TintPattern};
 use gw_gpu::testing::{device, read_u32s};
 
+use super::preview::Recolor;
 use super::*;
+use crate::placement::LayerParams;
+use crate::relight::Relight;
+use crate::selection::SelectionRequest;
 
 mod drawing;
 mod selection;

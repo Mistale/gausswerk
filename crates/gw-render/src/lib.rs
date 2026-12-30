@@ -35,6 +35,7 @@ pub use self::scene::{
 };
 pub use self::selection::{Falloff, SelectionRequest};
 pub use self::splat::{
-    DEFAULT_SELECTION_COLOR, FrameParams, GpuSplats, SplatRenderer, UploadError,
+    DEFAULT_SELECTION_COLOR, FrameParams, FrameTints, GpuSplats, MAX_TINTS, SplatRenderer,
+    UploadError,
 };
 pub use self::target::{ViewportDraw, ViewportTarget};

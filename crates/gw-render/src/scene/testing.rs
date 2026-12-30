@@ -118,6 +118,7 @@ pub fn splat_frame(
         mip_filter: false,
         selection: None,
         selection_preview: None,
+        tints: Default::default(),
         tint_locked: false,
         layers: splat_layers,
         selection_transform: None,

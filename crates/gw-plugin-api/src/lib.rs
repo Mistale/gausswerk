@@ -68,8 +68,8 @@ pub use transform_gizmo_egui;
 
 pub use self::bake::{BakeFinish, BakeLightRequest, BakeRequest, BakeThen};
 pub use self::context::{
-    Busy, EditorContext, FaceTint, Notice, OpenMode, OverlayContext, ToolAction, ToolContext,
-    ViewInfo,
+    Busy, EditorContext, FaceTint, Notice, OpenMode, OverlayContext, SplatTint, ToolAction,
+    ToolContext, ViewInfo,
 };
 pub use self::file::{FileSink, FileTarget};
 pub use self::job::{

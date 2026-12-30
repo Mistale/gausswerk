@@ -361,6 +361,8 @@ impl SplatRenderer {
             );
         }
         grown.contact_strength = splats.contact_strength;
+        // The copied state has the marks.
+        grown.tints = std::mem::take(&mut splats.tints);
         // Submitted now, so the copies run before the writes of the added
         // splats, which go out with the next submission.
         queue.submit([encoder.finish()]);
@@ -488,6 +490,7 @@ impl SplatRenderer {
             generation: 0,
             placement: 0,
             state_hashes: StateHashes::default(),
+            tints: Vec::new(),
             state,
             layers,
             selection,
@@ -596,8 +599,9 @@ impl GpuSplats {
     }
 
     /// Mirrors the document's per-splat state (selection, deletion, ...) and
-    /// layer membership for splats `ranges` to the GPU: one word per splat,
-    /// flags in the low byte.
+    /// layer membership for splats `ranges` to the GPU, with the tints they're
+    /// marked with: one word per splat, as `project.wgsl`'s `state_flags`,
+    /// `state_layer` and `state_tint` read it.
     pub fn write_state(
         &mut self,
         queue: &wgpu::Queue,
@@ -607,10 +611,15 @@ impl GpuSplats {
     ) {
         for range in ranges.iter().filter(|r| !r.is_empty()) {
             assert!(range.end <= self.len(), "state beyond the splat count");
+            let tints = &self.tints;
             let words: Vec<u32> = state[range.clone()]
                 .par_iter()
                 .zip(&layer_of[range.clone()])
-                .map(|(s, &layer)| u32::from(s.bits()) | (u32::from(layer) << 8))
+                .enumerate()
+                .map(|(k, (s, &layer))| {
+                    let tint = tint_of(tints, range.start + k);
+                    u32::from(s.bits()) | (u32::from(layer) << 8) | (u32::from(tint) << 24)
+                })
                 .collect();
             queue.write_buffer(
                 &self.state,
@@ -627,6 +636,37 @@ impl GpuSplats {
             }
         }
     }
+
+    /// Marks splats to be drawn tinted: splat `i` in look `tints[i]` of
+    /// [`FrameTints::looks`](super::FrameTints::looks), counted from 1; 0
+    /// marks none, nor are splats past its end. Replaces the marks there
+    /// were, and sends only what changed. `state` and `layer_of` are the
+    /// document's, as [`Self::write_state`] takes them.
+    pub fn write_tints(
+        &mut self,
+        queue: &wgpu::Queue,
+        state: &[SplatState],
+        layer_of: &[u16],
+        tints: Vec<u8>,
+    ) {
+        let old = std::mem::replace(&mut self.tints, tints);
+        let n = self.len();
+        let changed: Vec<Range<usize>> = (0..n)
+            .step_by(STATE_CHUNK)
+            .map(|start| start..(start + STATE_CHUNK).min(n))
+            .filter(|chunk| {
+                chunk
+                    .clone()
+                    .any(|i| tint_of(&old, i) != tint_of(&self.tints, i))
+            })
+            .collect();
+        self.write_state(queue, state, layer_of, &changed);
+    }
+}
+
+/// The tint `tints` marks splat `i` with, 0 for none.
+fn tint_of(tints: &[u8], i: usize) -> u8 {
+    tints.get(i).copied().unwrap_or(0)
 }
 
 #[cfg(test)]

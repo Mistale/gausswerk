@@ -3,13 +3,14 @@
 //! faces seen for face strokes, and the summary of what's mirrored.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use eframe::egui_wgpu;
 use gw_core::mesh::{Id, MeshScene};
-use gw_core::{Dirty, DirtyChunks, Document, Layer, sh_bands};
-use gw_plugin_api::Notice;
+use gw_core::{Dirty, DirtyChunks, Document, Layer, TintLook, sh_bands};
+use gw_plugin_api::{Notice, SplatTint};
 use gw_plugin_kit::widgets::format_count;
-use gw_render::{GpuSplats, LayerParams, wgpu};
+use gw_render::{GpuSplats, LayerParams, MAX_TINTS, wgpu};
 
 use crate::viewport::ViewportResources;
 
@@ -29,6 +30,19 @@ pub(super) struct Synced {
     /// The document and SH degree the user was last warned of
     /// ([`super::GausswerkApp::warn_of_lost_color`]).
     warned: Option<(Id, u32)>,
+    /// The marked splats.
+    pub(super) tints: ShownTints,
+}
+
+/// The splat tints the GPU has ([`sync_tints`]).
+#[derive(Default)]
+pub(super) struct ShownTints {
+    tints: Vec<Arc<SplatTint>>,
+    /// What they were worked out for: the upload ([`GpuSplats::id`]), the
+    /// document and its revision.
+    made_for: Option<(u64, Id, u64)>,
+    /// [`gw_render::FrameTints::looks`].
+    looks: Vec<TintLook>,
 }
 
 /// How much of a newly opened scene's splats goes to the GPU in a frame. More
@@ -184,6 +198,68 @@ pub(super) fn send_splats(
     let bytes = if all { usize::MAX } else { SENT_PER_FRAME };
     splats.send(&rs.queue, doc, bytes);
     !splats.is_whole()
+}
+
+/// Marks this frame's `tints` on the GPU's splats, if they or the document
+/// changed since `shown`, and returns their looks
+/// ([`gw_render::FrameTints::looks`]). While the GPU hasn't all of `doc`'s
+/// splats, the marks stay as they were.
+pub(super) fn sync_tints(
+    render_state: Option<&egui_wgpu::RenderState>,
+    doc: &Document,
+    tints: Vec<Arc<SplatTint>>,
+    shown: &mut ShownTints,
+) -> Vec<TintLook> {
+    if tints.is_empty() && shown.tints.is_empty() {
+        return Vec::new();
+    }
+    let Some(rs) = render_state else {
+        return Vec::new();
+    };
+    let mut renderer = rs.renderer.write();
+    let Some(gpu) = renderer
+        .callback_resources
+        .get_mut::<ViewportResources>()
+        .and_then(|res| res.splats.as_mut())
+        .and_then(SceneSplats::whole)
+        .filter(|gpu| gpu.len() == doc.len())
+    else {
+        return shown.looks.clone();
+    };
+    let made_for = Some((gpu.id(), doc.id(), doc.revision()));
+    let same = shown.tints.len() == tints.len()
+        && (shown.tints.iter().zip(&tints)).all(|(a, b)| Arc::ptr_eq(a, b));
+    if same && shown.made_for == made_for {
+        return shown.looks.clone();
+    }
+    let mut looks: Vec<TintLook> = Vec::new();
+    let mut marks = vec![0u8; if tints.is_empty() { 0 } else { doc.len() }];
+    for tint in &tints {
+        let k = match looks.iter().position(|look| *look == tint.look) {
+            Some(k) => k,
+            None if looks.len() < MAX_TINTS => {
+                looks.push(tint.look);
+                looks.len() - 1
+            }
+            None => {
+                log::debug!("a tint not shown: over {MAX_TINTS} looks");
+                continue;
+            }
+        };
+        for (w, mut bits) in tint.splats.words(doc).into_iter().enumerate() {
+            while bits != 0 {
+                marks[w * 32 + bits.trailing_zeros() as usize] = k as u8 + 1;
+                bits &= bits - 1;
+            }
+        }
+    }
+    gpu.write_tints(&rs.queue, doc.states(), doc.layer_of(), marks);
+    *shown = ShownTints {
+        tints,
+        made_for,
+        looks,
+    };
+    shown.looks.clone()
 }
 
 /// The highest SH degree a layout of `sh_rest_count` floats per splat holds.

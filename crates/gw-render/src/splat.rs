@@ -2,29 +2,25 @@
 //! shares (projection, the depth sort, the draw, selection and picking), and
 //! [`GpuSplats`], one cloud's buffers on the GPU.
 
-use std::sync::Arc;
-
-use glam::{Mat4, Vec3, Vec4};
-use gw_core::lattice::Lattice;
-use gw_core::soft::SoftField;
-use gw_core::{DepthLimit, SelectionMode, SelectionShape, ShaderColors};
+use glam::{Mat4, Vec3};
+use gw_core::{DepthLimit, SelectionShape, ShaderColors};
 use gw_gpu::compute::dispatch_size;
 use gw_gpu::radix_sort::{RadixSorter, SortBuffers};
 
 use self::draw::nearest_pipelines;
+pub use self::frame::{DEFAULT_SELECTION_COLOR, FrameParams};
 use crate::attributes::{AttributeBuffers, AttributePipelines, SplatLayout};
 use crate::filter::{ColorDraw, FilterInputs, FilterPipelines};
 use crate::pick::{PickBuffers, PickPipeline};
-use crate::placement::{LatticePoints, LayerGpu, LayerParams, Placement, layer_table};
-use crate::relight::{Relight, RelightGpu};
-use crate::selection::{
-    SelectFrame, SelectPipeline, SelectionBuffers, SelectionRequest, SurfaceKey,
-};
+use crate::placement::{LatticePoints, LayerGpu, Placement, layer_table};
+use crate::relight::RelightGpu;
+use crate::selection::{SelectFrame, SelectPipeline, SelectionBuffers, SurfaceKey};
 use crate::target::{COVER, UNDER, ViewportTarget};
 use crate::values::SplatValues;
 
 pub(crate) mod contact_shadows;
 mod draw;
+mod frame;
 mod layouts;
 pub mod preview;
 mod queries;
@@ -33,13 +29,16 @@ pub mod shading;
 pub(crate) mod sky_light;
 mod soft;
 pub(crate) mod sun;
+mod tints;
 mod upload;
 
 pub(crate) use self::contact_shadows::ContactShadowBatch;
 use self::layouts::{PassGroups, draw_layout, no_occluder, splat_layout};
-use self::preview::{PreviewInputs, PreviewStage, Recolor, RecolorGpu, SplatPreview};
+use self::preview::{PreviewInputs, PreviewStage, RecolorGpu, SplatPreview};
 use self::sh_parts::ShParts;
 pub(crate) use self::sun::SUN_MAP_SIZE;
+use self::tints::TintTable;
+pub use self::tints::{FrameTints, MAX_TINTS};
 use self::upload::StateHashes;
 pub use self::upload::UploadError;
 pub use crate::selection::{NO_SURFACE, SURFACE_DEPTH_FORMAT, SURFACE_FORMAT};
@@ -96,117 +95,6 @@ impl GpuSplats {
     }
 }
 
-/// What selections are highlighted in where nothing else is chosen (sRGB).
-pub const DEFAULT_SELECTION_COLOR: Vec3 = Vec3::new(1.0, 0.78, 0.1);
-
-/// Per-frame camera data for [`SplatRenderer::prepare`].
-#[derive(Debug, Clone)]
-pub struct FrameParams {
-    pub view: Mat4,
-    pub proj: Mat4,
-    /// Viewport size in physical pixels.
-    pub viewport_px: [f32; 2],
-    /// Highest spherical-harmonic degree to evaluate (0 = base color only).
-    pub max_sh_degree: u32,
-    /// Apply the Mip-Splatting 2D filter. Use for scenes trained with Mip-Splatting
-    /// (or gsplat's antialiased mode); standard 3DGS scenes look thin with it.
-    pub mip_filter: bool,
-    /// Selection shape to evaluate this frame, if a selection tool is active.
-    pub selection: Option<SelectionRequest>,
-    /// While a selection is in progress, show its result live by combining the
-    /// current hit set with the selection in this mode.
-    pub selection_preview: Option<SelectionMode>,
-    /// Draw locked splats gray and darker.
-    pub tint_locked: bool,
-    /// How each layer is drawn, indexed by the layer ids in the splat state.
-    pub layers: Vec<LayerParams>,
-    /// A world-space transform to preview on the selected splats (while a
-    /// transform gizmo is dragged), before it is baked into the data.
-    pub selection_transform: Option<Mat4>,
-    /// A lattice deformation (in world space) to preview on the selected
-    /// splats, before it is baked into the data.
-    pub selection_lattice: Option<Lattice>,
-    /// Soft selection for [`FrameParams::selection_transform`]: the field
-    /// around the selection, by which the splats near it follow the
-    /// transform too (see `gw_core::soft`). Uploaded when it changes (a
-    /// different `Arc`).
-    pub selection_soft: Option<Arc<SoftField>>,
-    /// Find the depth of what's seen at this pixel (viewport pixels, origin
-    /// top-left); read it back with [`GpuSplats::poll_pick`].
-    pub pick: Option<[f32; 2]>,
-    /// Show this view-depth range (near, far) of a Range selection: splats
-    /// in front of it are drawn cool gray, those beyond it warm gray.
-    pub depth_range: Option<[f32; 2]>,
-    /// While a stroke is in progress, draw the splats it hit so far (the hit
-    /// set of [`FrameParams::selection`]) with another color or opacity.
-    pub recolor: Option<Recolor>,
-    /// Draw selected splats highlighted.
-    pub tint_selected: bool,
-    /// The color selected splats are highlighted in, and those a selection in
-    /// progress would select or drop (sRGB, 0–1).
-    pub selection_color: Vec3,
-    /// Draw only the selected splats (depth maps of what's meshed).
-    pub only_selected: bool,
-    /// Draw a ring at each splat's edge, opaque enough to see whatever the
-    /// splat's opacity: shows where faint splats reach (e.g. through a roof).
-    pub rings: bool,
-    /// Hide splats behind meshes, using the depth given to
-    /// [`SplatRenderer::paint`] (see `SceneRenderer::occluder`).
-    pub mesh_occlusion: bool,
-    /// Multiplies the splats' light (in linear light, clipped at white), as
-    /// the exposure does the meshes'. 1 leaves them as captured.
-    pub exposure: f32,
-    /// Relight the splats of relit layers with these lights (see
-    /// [`crate::relight`]); `None` shows them as captured.
-    pub relight: Option<Relight>,
-    /// The ground grid's plane (normal xyz, offset w: `dot(n, p) + w = 0`), if
-    /// it's shown: [`SplatRenderer::paint_cover`] draws the splats whose
-    /// centers are on the camera's side of it.
-    pub grid_plane: Option<Vec4>,
-    /// A plugin's colors for the drawn splats, mixed into theirs after
-    /// they're shaded.
-    pub colors: Option<ShaderColors>,
-}
-
-impl FrameParams {
-    /// The splats in `layers` shown as they are, without the viewport's
-    /// previews or highlights, for drawing them away from the viewport.
-    /// The camera is the identity: set `view`, `proj` and `viewport_px`.
-    pub fn still(
-        layers: Vec<LayerParams>,
-        max_sh_degree: u32,
-        mip_filter: bool,
-        only_selected: bool,
-    ) -> Self {
-        Self {
-            view: Mat4::IDENTITY,
-            proj: Mat4::IDENTITY,
-            viewport_px: [1.0; 2],
-            max_sh_degree,
-            mip_filter,
-            selection: None,
-            selection_preview: None,
-            tint_locked: false,
-            layers,
-            selection_transform: None,
-            selection_lattice: None,
-            selection_soft: None,
-            pick: None,
-            depth_range: None,
-            recolor: None,
-            tint_selected: false,
-            selection_color: DEFAULT_SELECTION_COLOR,
-            only_selected,
-            rings: false,
-            mesh_occlusion: false,
-            exposure: 1.0,
-            relight: None,
-            grid_plane: None,
-            colors: None,
-        }
-    }
-}
-
 /// Mirrors `Uniforms` in `splat.wgsl`. `#[repr(C)]` fixes the field layout and
 /// `Pod` lets bytemuck view the struct as plain bytes for upload.
 #[repr(C)]
@@ -234,6 +122,7 @@ struct Uniforms {
     prepass: [u32; 4],
     // The ground grid's plane, positive on the camera's side (or 0).
     grid_plane: [f32; 4],
+    tints: TintTable,
     relight: RelightGpu,
     place: Placement,
     lattice: LatticePoints,
@@ -345,6 +234,9 @@ pub struct GpuSplats {
     /// Tells [`GpuSplats::write_state`] whether a write changed more than
     /// the selection.
     state_hashes: StateHashes,
+    /// Which tint marks each splat ([`GpuSplats::write_tints`]): none those
+    /// past its end.
+    tints: Vec<u8>,
     /// Per-layer settings, rewritten every frame.
     layers: wgpu::Buffer,
     /// Contact shadows: per splat, four to a word, how much meshes darken
@@ -800,7 +692,8 @@ impl SplatRenderer {
                 (!frame.tint_selected) as u32
                     | (recolor.only_selected as u32) << 1
                     | (frame.only_selected as u32) << 2
-                    | (frame.rings as u32) << 3,
+                    | (frame.rings as u32) << 3
+                    | (frame.tints.stroke.is_some() as u32) << 4,
             ],
             range: frame
                 .depth_range
@@ -820,6 +713,7 @@ impl SplatRenderer {
                 let side = if plane.dot(eye) < 0.0 { -1.0 } else { 1.0 };
                 (plane * side).to_array()
             }),
+            tints: frame.tints.table(),
             relight: RelightGpu::new(
                 frame.relight.as_ref(),
                 splats.sun.as_ref().map(|s| &s.params),

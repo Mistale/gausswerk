@@ -71,6 +71,39 @@ impl<'a> Members<'a> {
     }
 }
 
+impl Splats {
+    /// The splats of `doc` it holds, a bit each as in [`Splats::Mask`].
+    /// Those the document hasn't (past its end, in a layer that isn't there)
+    /// are left out.
+    pub fn words(&self, doc: &Snapshot) -> Vec<u32> {
+        let n = doc.len();
+        let mut words = vec![0u32; n.div_ceil(32)];
+        match self {
+            Self::Indices(indices) => {
+                for i in indices.iter().map(|&i| i as usize).filter(|&i| i < n) {
+                    words[i / 32] |= 1 << (i % 32);
+                }
+            }
+            Self::Mask(mask) => {
+                for (word, mask) in words.iter_mut().zip(mask) {
+                    *word = *mask;
+                }
+                if let (Some(last), rest @ 1..) = (words.last_mut(), n % 32) {
+                    *last &= (1 << rest) - 1;
+                }
+            }
+            Self::All | Self::Selected | Self::Unselected | Self::Layer(_) => {
+                if let Ok(members) = Members::of(doc, self) {
+                    for i in (0..n).filter(|&i| members.contains(doc, i)) {
+                        words[i / 32] |= 1 << (i % 32);
+                    }
+                }
+            }
+        }
+        words
+    }
+}
+
 impl Faces {
     pub(super) fn check(&self, doc: &Snapshot) -> Result<(), EditError> {
         let layers = doc.layers().len();

@@ -29,7 +29,8 @@ use glam::Mat4;
 use gw_core::mesh::MeshScene;
 use gw_core::{Preview, SelectionShape};
 use gw_plugin_api::{
-    ActiveObject, Answer, Asker, FaceTint, OpenMode, Request, RequestId, SelectionStep, ToolAction,
+    ActiveObject, Answer, Asker, FaceTint, OpenMode, Request, RequestId, SelectionStep, SplatTint,
+    ToolAction,
 };
 use gw_render::SelectionRequest;
 use gw_session::framing;
@@ -57,7 +58,9 @@ struct Previews {
     /// ([`gw_plugin_api::EditorContext::draw_mesh_as`]).
     meshes: Vec<(usize, MeshScene)>,
     /// Faces marked in a color ([`gw_plugin_api::EditorContext::tint_faces`]).
-    tints: Vec<Arc<FaceTint>>,
+    face_tints: Vec<Arc<FaceTint>>,
+    /// Splats marked ([`gw_plugin_api::EditorContext::tint_splats`]).
+    splat_tints: Vec<Arc<SplatTint>>,
 }
 
 impl GausswerkApp {
@@ -299,7 +302,8 @@ impl GausswerkApp {
                     }
                 }
                 ToolAction::DrawMeshAs { layer, scene } => previews.meshes.push((layer, scene)),
-                ToolAction::TintFaces(tint) => previews.tints.push(tint),
+                ToolAction::TintFaces(tint) => previews.face_tints.push(tint),
+                ToolAction::TintSplats(tint) => previews.splat_tints.push(tint),
                 ToolAction::CommitTransform { delta, name } => {
                     previews.shown.motion = None;
                     self.commit_transform(delta, &name);
@@ -448,7 +452,8 @@ impl GausswerkApp {
             selection,
             shown,
             meshes,
-            tints,
+            face_tints,
+            splat_tints,
         } = previews;
         let preview = shown.motion.map(|m| m.delta);
         let soft = shown.motion.and_then(|m| self.soft_field(m.soft));
@@ -498,7 +503,13 @@ impl GausswerkApp {
         }
         let (mesh_draws, placed) = self.meshes.draws(doc, &layers, &preview_scenes, &parts);
         let masks = masks_faces(self.render_state.as_ref());
-        self.meshes.sync_tints(doc, &tints, masks);
+        self.meshes.sync_tints(doc, &face_tints, masks);
+        let tints = gpu_sync::sync_tints(
+            self.render_state.as_ref(),
+            doc,
+            splat_tints,
+            &mut self.synced.tints,
+        );
         let face_highlights = self.meshes.highlights(
             self.selecting.pending.as_ref(),
             doc,
@@ -539,6 +550,7 @@ impl GausswerkApp {
                 .map(|p| p.mode),
             paint_preview: self.selecting.pending.as_ref().and_then(|p| p.paint),
             hide_selection: !tint_selected,
+            tints,
             selection_color: self.appearance.selection_color(),
             layers,
             selection_transform,

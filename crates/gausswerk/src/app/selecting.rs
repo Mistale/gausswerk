@@ -296,7 +296,9 @@ impl GausswerkApp {
                     let preview = face_preview(doc, faces, pending.mode, masks, pending.layer);
                     pending.face_preview = Some(preview);
                 }
-                if let Some(paint) = &pending.paint {
+                if let Some(paint) = &pending.paint
+                    && paint.look.is_none()
+                {
                     let hits = layer_face_hits(faces, pending.layer);
                     let paints = paint::stroke_face_paints(doc, &hits, paint.only_selected);
                     let parts = paint::preview_paint(doc, &paint.paint, &paints);

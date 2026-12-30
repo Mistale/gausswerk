@@ -379,13 +379,18 @@ fn upper3(m: mat4x4<f32>) -> mat3x3<f32> {
     return mat3x3<f32>(m[0].xyz, m[1].xyz, m[2].xyz);
 }
 
-// Per-splat state word: flags in the low byte, layer index above.
+// Per-splat state word: flags in the low byte, the layer index in the next
+// two, and in the high byte which tint marks the splat (0: none).
 fn state_flags(word: u32) -> u32 {
     return word & 0xffu;
 }
 
 fn state_layer(word: u32) -> u32 {
-    return word >> 8u;
+    return (word >> 8u) & 0xffffu;
+}
+
+fn state_tint(word: u32) -> u32 {
+    return word >> 24u;
 }
 
 // Soft selection (`gw_core::soft`, see there for the math): while a

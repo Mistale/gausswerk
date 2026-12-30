@@ -14,15 +14,16 @@
 use std::sync::Arc;
 
 use gw_plugin_api::egui::{self, Color32, Key, Stroke};
-use gw_plugin_api::glam::{Vec3, Vec4};
+use gw_plugin_api::glam::Vec4;
 use gw_plugin_api::gw_core::mesh::Id;
+use gw_plugin_api::gw_core::paint::PaintPreview;
 use gw_plugin_api::gw_core::{
-    DepthLimit, Document, Edit, Named, SelectionMode, SelectionShape, Splats,
+    DepthLimit, Document, Edit, Named, SelectionMode, SelectionShape, Splats, TintLook, TintPattern,
 };
 use gw_plugin_api::serde::{Deserialize, Serialize};
 use gw_plugin_api::{
-    EditorContext, JobHandle, JobOutput, Role, SelectionStep, StrokeResult, StrokeUse, Tool,
-    ToolAbout, ToolContext, ToolKey, ViewInfo, icons, serde_json,
+    EditorContext, JobHandle, JobOutput, Role, SelectionStep, SplatTint, StrokeResult, StrokeUse,
+    Tool, ToolAbout, ToolContext, ToolKey, ViewInfo, icons, serde_json,
 };
 use gw_plugin_kit::Slot;
 use gw_plugin_kit::form::{self, Form};
@@ -34,17 +35,35 @@ use crate::separate::{self, Cues, Side, Split};
 const OBJECT: Color32 = Color32::from_rgb(60, 200, 90);
 const SURROUNDINGS: Color32 = Color32::from_rgb(230, 70, 60);
 
-/// Stroke splats drawn as marks, at most, per stroke.
-const MARKS: usize = 150;
+/// The color `side`'s strokes are shown in.
+fn color_of(side: Side) -> Color32 {
+    match side {
+        Side::Object => OBJECT,
+        Side::Surroundings => SURROUNDINGS,
+    }
+}
 
-/// One stroke: the splats it painted (those seen under it), and a few of
-/// their centers to draw.
+/// How the splats `side`'s strokes painted are marked, while a stroke goes
+/// on and after: striped, as a flat color of the user's choice is a selection,
+/// the split's too. The sides' stripes lean opposite ways, as red and green
+/// look alike to some.
+fn look_of(side: Side) -> TintLook {
+    let stripes = match side {
+        Side::Object => TintPattern::RisingStripes,
+        Side::Surroundings => TintPattern::FallingStripes,
+    };
+    TintLook::patterned(from_color32(color_of(side)), stripes)
+}
+
+/// One stroke: the splats it painted (those seen under it), which the split
+/// starts from.
 struct Painted {
     side: Side,
     /// Where it was painted from ([`separate::Stroke::eye`]).
     eye: Vec4,
     splats: Arc<[u32]>,
-    marks: Vec<Vec3>,
+    /// All of them, marked for the side.
+    tint: Arc<SplatTint>,
 }
 
 /// A split made through the undo history: the strokes it took in, and the
@@ -414,15 +433,9 @@ impl Tool for SeparateTool {
             self.radius = (self.radius * 1.25).min(300.0);
         }
 
-        // The strokes' marks, and the brush.
+        // What the strokes painted, and the brush.
         for stroke in &self.strokes {
-            let color = match stroke.side {
-                Side::Object => OBJECT,
-                Side::Surroundings => SURROUNDINGS,
-            };
-            for &mark in &stroke.marks {
-                ctx.scene().marker(mark, 2.5, color);
-            }
+            ctx.tint_splats(Arc::clone(&stroke.tint));
         }
         let side_now = |modifiers: egui::Modifiers| {
             if modifiers.command {
@@ -437,22 +450,18 @@ impl Tool for SeparateTool {
             let side = self
                 .painting
                 .map_or_else(|| side_now(modifiers), |(s, _)| s);
-            let color = match side {
-                Side::Object => OBJECT,
-                Side::Surroundings => SURROUNDINGS,
-            };
             ctx.painter()
-                .circle_stroke(pos, self.radius, Stroke::new(1.5, color));
+                .circle_stroke(pos, self.radius, Stroke::new(1.5, color_of(side)));
         }
 
         // Painting: a brush stroke whose hits come back to `receive`.
         let radius = ctx.points_to_px(self.radius);
-        let step = |shape, begin, finish| SelectionStep {
+        let step = |side, shape, begin, finish| SelectionStep {
             depth: DepthLimit::SURFACE,
             begin,
             finish,
             purpose: StrokeUse::Tool {
-                preview: None,
+                preview: Some(PaintPreview::marked(look_of(side))),
                 faces: false,
             },
             ..SelectionStep::new(shape)
@@ -468,12 +477,14 @@ impl Tool for SeparateTool {
             && let Some(pos) = pointer
         {
             let p = ctx.to_viewport_px(pos);
+            let side = side_now(modifiers);
             ctx.select(step(
+                side,
                 SelectionShape::Capsule { a: p, b: p, radius },
                 true,
                 false,
             ));
-            self.painting = Some((side_now(modifiers), p));
+            self.painting = Some((side, p));
         } else if let Some((side, last)) = self.painting {
             let p = pointer.map_or(last, |pos| ctx.to_viewport_px(pos));
             let finish = !primary_down;
@@ -483,7 +494,7 @@ impl Tool for SeparateTool {
                     b: p,
                     radius,
                 };
-                ctx.select(step(shape, false, finish));
+                ctx.select(step(side, shape, false, finish));
             }
             if finish {
                 self.painting = None;
@@ -528,22 +539,12 @@ impl Tool for SeparateTool {
         if splats.is_empty() {
             return None;
         }
-        let step = splats.len().div_ceil(MARKS);
-        let marks = splats
-            .iter()
-            .step_by(step)
-            .map(|&i| {
-                let i = i as usize;
-                let layer = usize::from(doc.layer_of()[i]);
-                doc.layer_matrix(layer)
-                    .transform_point3(Vec3::from(doc.splats().positions[i]))
-            })
-            .collect();
+        let tint = SplatTint::new(Splats::Indices(splats.clone()), look_of(side));
         self.strokes.push(Painted {
             side,
             eye,
             splats: splats.into(),
-            marks,
+            tint: Arc::new(tint),
         });
         self.undone.clear();
         self.stale = true;

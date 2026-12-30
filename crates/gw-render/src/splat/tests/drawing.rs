@@ -85,6 +85,8 @@ pub(super) struct Previews<'a> {
     pub(super) sh_degree: u32,
     /// Recolors `stroke`'s hits (which then aren't a selection to show).
     pub(super) recolor: Option<Recolor>,
+    /// The looks splats are marked in.
+    pub(super) tints: Vec<TintLook>,
     /// A feature's passes.
     pub(super) preview: Option<&'a mut dyn SplatPreview>,
 }
@@ -126,6 +128,7 @@ pub(super) fn render_image(
         selection_color,
         sh_degree,
         recolor,
+        tints,
         preview,
     } = previews;
     let format = TEST_FORMAT;
@@ -157,6 +160,10 @@ pub(super) fn render_image(
             .map(|(_, mode)| *mode),
         selection: stroke.map(|(request, _)| request),
         tint_locked: true,
+        tints: FrameTints {
+            looks: tints,
+            ..Default::default()
+        },
         layers: vec![layer],
         selection_transform,
         selection_lattice,
@@ -711,6 +718,97 @@ fn selected_splats_take_the_selection_color() {
         assert!(blue[2] > blue[0].max(blue[1]) + 100, "{blue:?}");
     }
     assert!(renderer.take_filter_error().is_none());
+}
+
+/// A marked splat is drawn in its tint, selected or not, for as long as
+/// it's marked and the frame has the tint.
+#[test]
+fn marked_splats_are_tinted() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let renderer = SplatRenderer::new(&device, TEST_FORMAT);
+    let mut cloud = SplatCloud::with_capacity(1, 0);
+    push_gray_splat(&mut cloud, [0.0, 0.0, -10.0]);
+    let mut splats = renderer.upload(&device, &queue, &cloud).unwrap();
+    let plain = SplatState::default();
+    let mut selected = plain;
+    selected.set(SplatState::SELECTED, true);
+    splats.write_state(&queue, &[plain], &[0], &[0..1]);
+    let red_green = [TintLook::new(Vec3::X), TintLook::new(Vec3::Y)];
+    let draw = |splats: &mut GpuSplats, tints: &[TintLook]| {
+        let previews = Previews {
+            tints: tints.to_vec(),
+            ..Default::default()
+        };
+        let layer = LayerParams::default();
+        render_center_with(&device, &queue, &renderer, splats, layer, previews)
+    };
+    let is_green = |p: [u8; 4]| p[1] > p[0].max(p[2]) + 40;
+    let gray = draw(&mut splats, &red_green);
+    assert!(!is_green(gray), "{gray:?}");
+
+    splats.write_tints(&queue, &[plain], &[0], vec![2]);
+    let p = draw(&mut splats, &red_green);
+    assert!(is_green(p), "marked: {p:?}");
+    assert_eq!(draw(&mut splats, &[]), gray, "in a frame without tints");
+
+    // Its state written again keeps the mark, which shows over the
+    // selection's yellow.
+    splats.write_state(&queue, &[selected], &[0], &[0..1]);
+    let p = draw(&mut splats, &red_green);
+    assert!(is_green(p), "marked and selected: {p:?}");
+
+    splats.write_state(&queue, &[plain], &[0], &[0..1]);
+    splats.write_tints(&queue, &[plain], &[0], Vec::new());
+    assert_eq!(draw(&mut splats, &red_green), gray, "no longer marked");
+}
+
+/// Each pattern is drawn, in the look's color with the splat's own beside
+/// it, and none looks like another.
+#[test]
+fn every_pattern_is_drawn_over_marked_splats() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let renderer = SplatRenderer::new(&device, TEST_FORMAT);
+    let mut cloud = SplatCloud::with_capacity(1, 0);
+    push_gray_splat(&mut cloud, [0.0, 0.0, -10.0]);
+    let mut splats = renderer.upload(&device, &queue, &cloud).unwrap();
+    splats.write_state(&queue, &[SplatState::default()], &[0], &[0..1]);
+    splats.write_tints(&queue, &[SplatState::default()], &[0], vec![1]);
+    let mut images = Vec::new();
+    for pattern in TintPattern::ALL {
+        let mut look = TintLook::patterned(Vec3::Y, pattern);
+        look.fill = 0.0;
+        let previews = Previews {
+            tints: vec![look],
+            ..Default::default()
+        };
+        let layer = LayerParams::default();
+        let image = render_image(&device, &queue, &renderer, &mut splats, layer, previews);
+        // Over the splat's middle.
+        let middle = || {
+            let side = TEST_SIZE / 2 - 8..TEST_SIZE / 2 + 8;
+            side.clone().flat_map(move |y| {
+                side.clone()
+                    .map(move |x| ((y * TEST_SIZE + x) * 4) as usize)
+            })
+        };
+        let green = |i: &usize| i32::from(image[i + 1]) - i32::from(image[*i]);
+        let (lines, between) = (
+            middle().filter(|i| green(i) > 60).count(),
+            middle().filter(|i| green(i) < 5).count(),
+        );
+        assert!(
+            lines > 30 && between > 60,
+            "{pattern:?}: {lines} and {between} of 256"
+        );
+        assert!(!images.contains(&image), "{pattern:?} looks like another");
+        images.push(image);
+    }
 }
 
 #[test]

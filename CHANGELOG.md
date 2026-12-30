@@ -8,6 +8,16 @@ only.
 
 ## Unreleased
 
+### Changed
+
+- **Separate shows what a stroke takes in**, while you paint it and after: the splats it uses are
+  striped green for the object and red for its surroundings.
+
+### Plugin API
+
+- `ctx.tint_splats` marks splats for a frame, as `tint_faces` does faces: in a color, or with stripes,
+  which no selection has. `PaintPreview::marked` shows what a stroke hits the same way.
+
 ## 0.9.0 (2026-12-30)
 
 The first public release. [Try it in the browser](https://mistale.github.io/gausswerk/), or download it

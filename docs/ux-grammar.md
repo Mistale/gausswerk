@@ -311,6 +311,7 @@ error codes in the headline: they go under Details. Numbers in the monospace fac
    - red: destructive or failed;
    - a dot on a row: not at its defaults; ↺ at a value's end: not at its default;
    - the selection's color, in the viewport: what's selected or active (the theme's, or the user's own);
+   - stripes, in the viewport: what a tool's strokes marked, as a flat color would read as selected;
    - a look of its own: the preview.
 8. **Words are short; icons carry the rest.**
    - An option is a recognisable icon or a word or two, never a sentence and never on two lines.

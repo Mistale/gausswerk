@@ -9,8 +9,8 @@ use gw_core::paint::PaintPreview;
 use gw_gpu_bake::mesh::Baker;
 use gw_gpu_paint::PaintPreviews;
 use gw_render::{
-    FrameParams, GridFrame, GridRenderer, LayerParams, Lighting, MeshDraw, OrbitCamera, SceneFrame,
-    SceneRenderer, SelectionRequest, SplatRenderer, ViewportDraw, ViewportTarget, wgpu,
+    FrameParams, FrameTints, GridFrame, GridRenderer, LayerParams, Lighting, MeshDraw, OrbitCamera,
+    SceneFrame, SceneRenderer, SelectionRequest, SplatRenderer, ViewportDraw, ViewportTarget, wgpu,
 };
 
 use crate::app::SceneSplats;
@@ -176,6 +176,8 @@ pub(crate) struct FrameExtras {
     pub paint_preview: Option<PaintPreview>,
     /// Don't highlight selected splats (see [`FrameParams::tint_selected`]).
     pub hide_selection: bool,
+    /// See [`FrameTints::looks`].
+    pub tints: Vec<gw_core::TintLook>,
     /// See [`FrameParams::selection_color`].
     pub selection_color: egui::Color32,
     pub layers: Vec<LayerParams>,
@@ -309,12 +311,19 @@ pub(crate) fn viewport_shape(
         mip_filter: settings.mip_filter,
         selection,
         selection_preview: extras.selection_preview,
-        recolor: extras.paint_preview.as_ref().map(gw_gpu_paint::recolor),
+        recolor: (extras.paint_preview.as_ref())
+            .filter(|p| p.look.is_none())
+            .map(gw_gpu_paint::recolor),
         tint_selected: !extras.hide_selection,
         selection_color,
         only_selected: false,
         rings: settings.rings,
         tint_locked: settings.tint_locked,
+        tints: FrameTints {
+            looks: extras.tints,
+            stroke: extras.paint_preview.and_then(|p| p.look),
+            pixels_per_point: ctx.pixels_per_point(),
+        },
         layers: extras.layers,
         selection_transform: extras.selection_transform,
         selection_lattice: extras.selection_lattice,

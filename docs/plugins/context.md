@@ -22,6 +22,7 @@ Call these at every frame you want them to show.
 | Call | Shows |
 |---|---|
 | `preview(edit)` | The scene as the edit would leave it: a move (`target().moved(delta)`), a bend (`Edit::Deform`), a layer's settings (`Edit::ChangeLayer`), the lighting (`Edit::SetLighting`), or a batch of them |
+| `tint_splats(tint)` | Splats marked in a `TintLook`: a color, a pattern in one, or both. Keep the `SplatTint` in an `Arc` from frame to frame |
 | `tint_faces(tint)` | Faces covered in a color. Keep the `FaceTint` in an `Arc` from frame to frame |
 | `draw_mesh_as(layer, scene)` | A mesh layer drawn as another scene, as Outer Shell does |
 

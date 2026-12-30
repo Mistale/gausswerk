@@ -33,7 +33,8 @@ struct Uniforms {
     // y: 1 = tint locked splats.
     // z: 1 = recolor the splats in `hits` (`recolor_goal`).
     // w: bit 0 = don't highlight selected splats; bit 1 = recolor only selected ones;
-    //    bit 2 = draw only selected ones; bit 3 = draw rings at their edges (`RINGS`).
+    //    bit 2 = draw only selected ones; bit 3 = draw rings at their edges (`RINGS`);
+    //    bit 4 = mark the splats in `hits` (`STROKE_MARK`).
     selection: vec4<u32>,
     // Depth range to show: x = near, y = far, z = 1 if on.
     range: vec4<f32>,
@@ -60,10 +61,22 @@ struct Uniforms {
     // side), or zero: the splats centered on the camera's side of it cover
     // the grid (`FRONT`).
     grid_plane: vec4<f32>,
+    // How marked splats are drawn, by the mark's number (`mark_of`): 0 is
+    // none.
+    tints: array<Tint, 16>,
     relight: Relight,
     place: Placement,
     // Control points of the lattice in `place`.
     lattice: array<vec4<f32>, 256>,
+};
+
+// How splats are marked (`gw_core::TintLook`).
+struct Tint {
+    // rgb: the color (sRGB); a: how far the splats' own go toward it.
+    color: vec4<f32>,
+    // x: the pattern drawn over them in the color (`pattern_cover`; 0: none);
+    // y: pixels per screen point.
+    pattern: vec4<f32>,
 };
 
 // Relighting (`gw_render::relight`): the new light and the captured one.
@@ -120,7 +133,7 @@ const MAX_LAYERS: u32 = 256u;
 // splats on the camera's side of `u.grid_plane`, then from word `u.prepass.z`
 // seven words per splat: the center in NDC (2 × f32), the half axes in pixels
 // (`Shaded::major/minor`, f16 pairs), the color (rg, ba as f16 pairs) and the
-// depth again. Depths come first so that `cs_compact` reads only them; the
+// depth again, with the splat's `MARK`. Depths come first so that `cs_compact` reads only them; the
 // record repeats it so that `vs_projected`, which reads the records in draw
 // order, scattered over the buffer, reads one place per splat, not two.
 @group(0) @binding(9) var<storage, read_write> projected_out: array<u32>;
@@ -149,6 +162,10 @@ const MAX_LAYERS: u32 = 256u;
 const NOT_DRAWN: u32 = 0xffffffffu;
 // In `projected`'s depths: on the camera's side of `u.grid_plane`.
 const FRONT: u32 = 1u;
+// In a record's depth only: the number of the splat's mark, if that has a
+// pattern, from bit 1 on. The depth is left 18 bits of mantissa, 4 millionths
+// of it.
+const MARK: u32 = 0x1eu;
 // Padding records to 8 words, so none straddles a 32-byte sector, doesn't
 // speed up `vs_projected`: with the splats in Morton order, those drawn one
 // after another mostly share cache lines anyway.
@@ -185,6 +202,8 @@ struct VsOut {
     // The splat's index (for the sky occluder pass's random choices and
     // `fs_surface_ids`).
     @location(4) @interpolate(flat) id: u32,
+    // The mark whose pattern is drawn over it (`u.tints`), 0 for none.
+    @location(5) @interpolate(flat) mark: u32,
 };
 
 const CULLED = vec4<f32>(0.0, 0.0, 2.0, 1.0);
@@ -289,6 +308,16 @@ fn recolor_weight(i: u32, flags: u32) -> f32 {
         return u.recolor.a;
     }
     return u.recolor.a * brush_weight(i);
+}
+
+// The mark of the splats the stroke in progress hit.
+const STROKE_MARK: u32 = 15u;
+
+// Which of `u.tints` splat `i` is drawn in, 0 for none: the stroke's in
+// progress, if it marks what it hits, else the one in the splat's state.
+fn mark_of(i: u32, word: u32) -> u32 {
+    let hit = (u.selection.w & 16u) != 0u && (word & (HIDDEN | LOCKED)) == 0u && is_hit(i);
+    return select(min(state_tint(word), STROKE_MARK - 1u), STROKE_MARK, hit);
 }
 
 // Splat `i`'s brush weight, a byte per splat after the hit bits, which are
@@ -534,6 +563,8 @@ struct Shaded {
     front: bool,
     // As output: rgb (linear for an sRGB target) and alpha.
     color: vec4<f32>,
+    // Its mark (`mark_of`).
+    mark: u32,
 };
 
 fn shade(idx: u32) -> Shaded {
@@ -597,6 +628,14 @@ fn shade_as(idx: u32, colored: bool) -> Shaded {
     // and clamping.
     let base = layer.color * sh_coeff(sh_base(idx), 0u);
     var colors = Colors(base, layer.color * eval_sh(idx, dir) - base);
+    // Its mark, but where the stroke in progress recolors: that goes over it.
+    let recolored_here = u.recolor_goal.y != 0.0;
+    let over = select(0.0, recolor_w / max(u.recolor.a, 1e-4), recolored_here);
+    s.mark = mark_of(idx, word);
+    let mark = u.tints[s.mark].color;
+    let tinted = mark.a * (1.0 - over);
+    colors.base = mix(colors.base, mark.rgb, tinted);
+    colors.rest *= 1.0 - tinted;
     colors = recolored(idx, colors, recolor_w, layer.color);
     var rgb = clamp(colors.base + colors.rest, vec3<f32>(0.0), vec3<f32>(1.0));
     // Occlusion (contact shadows) takes light away: a factor of linear light.
@@ -634,7 +673,10 @@ fn shade_as(idx: u32, colored: bool) -> Shaded {
     }
     let look = selection_look(idx, flags);
     if look == LOOK_SELECTED {
-        rgb = mix(rgb, u.selection_color.rgb, 0.6);
+        // Less where a stroke recolors or a tint marks, or their colors
+        // would hardly show on selected splats.
+        let marked = max(tinted, select(0.0, recolor_w, recolored_here));
+        rgb = mix(rgb, u.selection_color.rgb, 0.6 * (1.0 - marked));
     } else if look == LOOK_DROPPED {
         // Gray (keeping the brightness) with a little of the selection tint:
         // apart from both the vivid selection and the scene's own colors.
@@ -656,7 +698,7 @@ fn shade_as(idx: u32, colored: bool) -> Shaded {
 
 // The vertex at `corner` (in units where the Gaussian is exp(-dot(local,
 // local)); it drops to exp(-4) at |local| = 2) of a shaded splat's shape.
-fn splat_vertex(corner: vec2<f32>, ndc: vec2<f32>, major: vec2<f32>, minor: vec2<f32>, depth: f32, color: vec4<f32>, id: u32) -> VsOut {
+fn splat_vertex(corner: vec2<f32>, ndc: vec2<f32>, major: vec2<f32>, minor: vec2<f32>, depth: f32, color: vec4<f32>, id: u32, mark: u32) -> VsOut {
     var out: VsOut;
     let offset_px = corner.x * major + corner.y * minor;
     out.position = vec4<f32>(ndc + offset_px * 2.0 / u.viewport, 0.5, 1.0);
@@ -665,6 +707,7 @@ fn splat_vertex(corner: vec2<f32>, ndc: vec2<f32>, major: vec2<f32>, minor: vec2
     out.depth = depth;
     out.color = color;
     out.id = id;
+    out.mark = mark;
     return out;
 }
 
@@ -692,7 +735,7 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> VsOut {
         return out;
     }
     let reach = min(sqrt(log(s.color.a / least)) * 0.5, 1.0);
-    return splat_vertex(TRIANGLE[vi % 3u] * reach, s.ndc, s.major, s.minor, s.depth, s.color, idx);
+    return splat_vertex(TRIANGLE[vi % 3u] * reach, s.ndc, s.major, s.minor, s.depth, s.color, idx, 0u);
 }
 
 // Orders view depths so that ascending keys are back to front: maps the
@@ -778,7 +821,8 @@ fn cs_project(@builtin(local_invocation_index) lid: u32, @builtin(workgroup_id) 
             // The depth loses its last bit to the side (an ulp).
             let depth = (bitcast<u32>(s.depth) & ~FRONT) | select(0u, FRONT, s.front);
             projected_out[i] = depth;
-            projected_out[base + 6u] = depth;
+            let mark = select(0u, s.mark, u.tints[s.mark].pattern.x != 0.0);
+            projected_out[base + 6u] = (depth & ~MARK) | (mark << 1u);
             let order = depth_order(depth);
             atomicMin(&group_lo, order);
             atomicMax(&group_hi, order);
@@ -968,9 +1012,10 @@ fn vs_projected(@builtin(vertex_index) v: u32) -> VsOut {
         ndc,
         unpack2x16float(projected[base + 2u]),
         unpack2x16float(projected[base + 3u]),
-        bitcast<f32>(projected[base + 6u]),
+        bitcast<f32>(projected[base + 6u] & ~MARK),
         color,
         idx,
+        (projected[base + 6u] & MARK) >> 1u,
     );
 }
 
@@ -1010,7 +1055,42 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             discard;
         }
     }
-    return vec4<f32>(in.color.rgb * alpha, alpha);
+    var rgb = in.color.rgb;
+    if in.mark != 0u {
+        rgb = patterned(rgb, u.tints[in.mark], in.position.xy);
+    }
+    return vec4<f32>(rgb * alpha, alpha);
+}
+
+// `rgb` with `tint`'s pattern over it at pixel `at`. Every splat marked alike
+// draws the same pattern there, so it stays sharp however many blend.
+fn patterned(rgb: vec3<f32>, tint: Tint, at: vec2<f32>) -> vec3<f32> {
+    let cover = pattern_cover(u32(tint.pattern.x), at, tint.pattern.y);
+    var color = tint.color.rgb;
+    if u.flags.x != 0u {
+        color = pow(color, vec3<f32>(2.2));
+    }
+    return mix(rgb, color, PATTERN_ALPHA * cover);
+}
+
+const PATTERN_ALPHA: f32 = 0.85;
+
+// How much of pixel `at` a pattern covers, 0 to 1, by its number in
+// `gw_core::TintPattern`. `scale`: pixels per screen point.
+fn pattern_cover(pattern: u32, at: vec2<f32>, scale: f32) -> f32 {
+    switch pattern {
+        case 1u: { return stripe(at.x + at.y, scale); }
+        case 2u: { return stripe(at.x - at.y, scale); }
+        default: { return 0.0; }
+    }
+}
+
+// Diagonal stripes 2.5 points wide, 9 apart. `d`: x plus or minus y.
+fn stripe(d: f32, scale: f32) -> f32 {
+    let period = 9.0 * scale;
+    let across = d * 0.70710678;
+    let from_middle = abs(fract(across / period) - 0.5) * period;
+    return clamp(1.25 * scale - from_middle + 0.5, 0.0, 1.0);
 }
 
 // Depth views (`views.rs`, `ViewOutput::Depth`): the splats' view depth

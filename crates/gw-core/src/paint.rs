@@ -11,7 +11,7 @@
 use glam::{IVec3, Mat3, Vec2, Vec3};
 
 use crate::encoding::{logit, rgb_to_sh_dc, sh_dc_to_rgb, sigmoid};
-use crate::{Command, Document, SplatState, SplatsEdit};
+use crate::{Command, Document, SplatState, SplatsEdit, TintLook};
 
 mod faces;
 
@@ -163,9 +163,21 @@ pub struct PaintPreview {
     /// copies them (`paint.color`, `paint.mode` and `paint.recolor`
     /// aren't used); a splat with no source is drawn as it is.
     pub stamp: Option<Vec2>,
+    /// Mark instead of paint: each hit splat is drawn in this look, whatever
+    /// the other fields say, as a tool shows what its stroke took in
+    /// ([`Self::marked`]). Faces aren't marked.
+    pub look: Option<TintLook>,
 }
 
 impl PaintPreview {
+    /// Every hit splat marked in `look` rather than painted.
+    pub fn marked(look: TintLook) -> Self {
+        Self {
+            look: Some(look),
+            ..Self::new(Paint::default())
+        }
+    }
+
     /// `paint` on every hit splat, at full weight.
     pub fn new(paint: Paint) -> Self {
         Self {
@@ -175,6 +187,7 @@ impl PaintPreview {
             falloff_span: 1.0,
             blend: None,
             stamp: None,
+            look: None,
         }
     }
 }

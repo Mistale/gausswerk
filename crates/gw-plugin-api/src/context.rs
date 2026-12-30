@@ -13,7 +13,7 @@ use gw_core::mesh::MeshScene;
 use gw_core::sh_bands::ShUsage;
 use gw_core::{
     Document, Edit, Faces, Layer, Named, Preview, SelectionMode, SelectionShape, ShaderColors,
-    ShaderFilter, SplatCloud, StateCounts,
+    ShaderFilter, SplatCloud, Splats, StateCounts, TintLook,
 };
 
 use self::viewport::NO_SELECTION_COLOR;
@@ -73,6 +73,23 @@ impl FaceTint {
     }
 }
 
+/// Splats to mark ([`EditorContext::tint_splats`]).
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct SplatTint {
+    /// Sets by name ([`Splats::Selected`], ...) are what they name when it's
+    /// drawn. Splats the document hasn't are left out.
+    pub splats: Splats,
+    /// A color, a pattern in one, or both.
+    pub look: TintLook,
+}
+
+impl SplatTint {
+    pub fn new(splats: Splats, look: TintLook) -> Self {
+        Self { splats, look }
+    }
+}
+
 /// What a tool or panel asks the app to do.
 pub enum ToolAction {
     /// Apply an edit through the undo history (see [`EditorContext::edit`]).
@@ -95,6 +112,8 @@ pub enum ToolAction {
     },
     /// Mark faces in a color this frame ([`EditorContext::tint_faces`]).
     TintFaces(Arc<FaceTint>),
+    /// Mark splats this frame ([`EditorContext::tint_splats`]).
+    TintSplats(Arc<SplatTint>),
     /// Apply a world-space transform to the target as one undoable edit.
     CommitTransform {
         delta: Mat4,
@@ -642,6 +661,18 @@ impl<'a> EditorContext<'a> {
     /// again only for another one, or once the document changes.
     pub fn tint_faces(&mut self, tint: Arc<FaceTint>) {
         self.actions.push(ToolAction::TintFaces(tint));
+    }
+
+    /// Marks `tint`'s splats in its look for this frame, over the selection's
+    /// highlight: later tints over earlier ones, and a stroke's preview over
+    /// them all. Selections are flat colors, so a look with a
+    /// [`gw_core::TintPattern`] can't be taken for one. Keep the `Arc` and
+    /// pass it at each frame: what it marks is worked out again only for
+    /// other tints, or once the document changes. A frame shows 14 looks at
+    /// most, and only their patterns where [`Self::set_splat_colors`] covers
+    /// the splats' colors.
+    pub fn tint_splats(&mut self, tint: Arc<SplatTint>) {
+        self.actions.push(ToolAction::TintSplats(tint));
     }
 
     /// Draws mesh layer `layer` with `scene` in place of its own for this
