@@ -8,6 +8,8 @@ only.
 
 ## Unreleased
 
+## 0.10.0 (2027-01-01)
+
 ### Added
 
 - **Split Off Selected** (J) moves the selected splats to a layer of their own, as it did mesh faces, in

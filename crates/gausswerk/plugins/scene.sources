@@ -16,14 +16,14 @@ e4a6f82df0c7f29123108ba3f96041b52baf55d7 crates/gw-maths/src/spread.rs
 6b57fa459197e4fe4496f8df70398de961f91f96 crates/gw-plugin-wasm/wit/gausswerk.wit
 a16d52e8ff73951b46e947edf7fbf1fff5623dcd crates/gw-plugin-wasm/wit/names.txt
 ea8c4bf7f35f6f77f75d92ad8ce8349f6e81ddba plugins/scene/.gitignore
-b418c69bc1210459581ede8257eb586a9d15a39a plugins/scene/Cargo.lock
+90f6ab4f18dc6730be278a43741541d030985779 plugins/scene/Cargo.lock
 790fc9310d3d4856fd7a7bba35e03c176d5880e2 plugins/scene/Cargo.toml
 ad56e140c73573f1418f476db59bce8884431443 plugins/scene/gausswerk.json
 825058f91b55f01ff0560f52f281ed3166642fef plugins/scene/src/lib.rs
 309af705bb483fb18bfe8c136dd643f13af2a55c plugins/scene/src/units.rs
 0360f736dc791e6282c11644007d3358489287ff plugins/scene/src/up_axis.rs
 ea8c4bf7f35f6f77f75d92ad8ce8349f6e81ddba plugins/sdk/.gitignore
-3b4ffe75407ade33cbaf9cd21ac315583e9be9ba plugins/sdk/Cargo.lock
+fdae1b88b8c32e2c65144512caa71e03a7c0a484 plugins/sdk/Cargo.lock
 71df7b8e8afc3f3613b8989dc21579ac9135483d plugins/sdk/Cargo.toml
 3d050746cb698c7a69cfa18a0875f31a8de82dd8 plugins/sdk/build.rs
 f86738f595a825fe474a7566c95f7469f55eb751 plugins/sdk/src/defaults.rs
