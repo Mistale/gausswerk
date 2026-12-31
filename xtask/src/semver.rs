@@ -41,6 +41,9 @@ pub(crate) fn run(shell: &Shell) -> Result {
         }
     }
     command.args(["--baseline-rev", &tag]);
+    // By default it goes by the versions, and compares nothing once the next minor one is set
+    // for a release, as that one may break. The changelog has to say so all the same.
+    command.args(["--release-type", "minor"]);
     // cargo-semver-checks builds deep in the target folder, where the app's dependencies have
     // paths longer than the 259 characters Windows' linker takes.
     command.env("CARGO_BUILD_BUILD_DIR", shell.root().join("target/semver"));
