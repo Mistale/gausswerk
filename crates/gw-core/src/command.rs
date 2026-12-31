@@ -3,9 +3,7 @@
 //! Plugins ask for edits as data ([`Edit`](crate::Edit)), which
 //! [`History::apply`] makes into commands.
 
-#[cfg(test)]
-use crate::Edit;
-use crate::{Batch, Document, EditError, Named};
+use crate::{Batch, Document, Edit, EditError, Named};
 
 /// A reversible edit of a [`Document`].
 ///
@@ -105,6 +103,10 @@ impl History {
     /// layer or splat that isn't there, a value out of range), was made for
     /// another document, or names a layer or splat an undo took away since
     /// it was made ([`Named::base`]).
+    ///
+    /// An edit that leaves another layer active (one it added, say) deselects
+    /// what's selected outside it, in the same step: the selection lies in the
+    /// active layer, and nothing could change it elsewhere.
     pub fn apply(&mut self, doc: &mut Document, named: Named) -> Result<bool, EditError> {
         let Named {
             name,
@@ -126,9 +128,21 @@ impl History {
             return Err(EditError::Stale);
         }
         let before = Lengths::of(doc);
-        let Some(command) = crate::edit::apply(doc, &name, edit)? else {
+        let active = doc.active_layer();
+        let Some(mut command) = crate::edit::apply(doc, &name, edit)? else {
             return Ok(false);
         };
+        // After the whole edit, whose later parts may be about what was
+        // selected (hiding it, say).
+        if doc.active_layer() != active
+            && let Some(deselect) = crate::edit::apply(doc, &name, Edit::keep_active_selection())?
+        {
+            let commands = vec![command, deselect];
+            command = Box::new(Batch {
+                name: name.clone(),
+                commands,
+            });
+        }
         self.note_shrink(before, doc);
         if joins && let Some(step) = self.done.pop() {
             self.done.push(step.joined_by(command));

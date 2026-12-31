@@ -77,6 +77,44 @@ fn doc() -> Document {
     doc
 }
 
+/// A new layer is the active one, so what was selected is deselected with it,
+/// after the edit's other parts, and comes back with the undo.
+#[test]
+fn an_edit_that_adds_a_layer_leaves_no_selection_in_another() {
+    let add = |select| Edit::AddLayer {
+        name: "c".into(),
+        content: NewLayer::Splats(cloud(5, 90.0)),
+        settings: vec![],
+        select,
+    };
+    let hide = Edit::SetStates {
+        splats: Splats::Selected,
+        change: StateChange::Hide,
+    };
+    let mut doc = doc();
+    let before = doc.selected_indices();
+    let h = &mut History::default();
+    for (edit, selected, hidden) in [
+        (add(false), 0, 0),
+        (add(true), 5, 0),
+        (Edit::DuplicateLayer { layer: 0 }, 0, 0),
+        (Edit::Batch(vec![add(false), hide]), 0, before.len()),
+    ] {
+        assert_eq!(apply(h, &mut doc, "Add", edit), Ok(true));
+        for _ in 0..2 {
+            let hid = doc.states().iter().filter(|s| s.is_hidden()).count();
+            assert_eq!((doc.selected_count(), hid), (selected, hidden));
+            let active = doc.active_layer();
+            let layer_of = |i: &u32| usize::from(doc.layer_of()[*i as usize]);
+            assert!(doc.selected_indices().iter().all(|i| layer_of(i) == active));
+            assert!(h.undo(&mut doc));
+            assert_eq!(doc.selected_indices(), before);
+            assert!(h.redo(&mut doc));
+        }
+        assert!(h.undo(&mut doc));
+    }
+}
+
 /// xorshift64*, enough for picking edits.
 struct Rng(u64);
 

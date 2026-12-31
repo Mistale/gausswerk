@@ -104,8 +104,9 @@ pub enum Edit {
     MoveSelection { delta: Mat4, soft: Option<f32> },
     /// Adds a layer named `name` holding `content`, shown right above the
     /// active layer, which it becomes. `settings` are the parts set differently
-    /// from [`Layer::new`](crate::Layer::new)'s. With `select`, its splats or faces are added to the
-    /// selection. It gets the next index, [`Snapshot::layers`]' length.
+    /// from [`Layer::new`](crate::Layer::new)'s. With `select`, its splats or faces come in
+    /// selected; what's selected in other layers is deselected, as it is whenever an edit
+    /// makes another layer active ([`History::apply`](crate::History::apply)). It gets the next index, [`Snapshot::layers`]' length.
     AddLayer {
         name: String,
         content: NewLayer,
@@ -394,6 +395,22 @@ impl Edit {
             },
             Self::SelectFaces {
                 faces: Faces::All,
+                mode,
+            },
+        ])
+    }
+
+    /// Deselects what's selected outside the active layer: `Set` takes in
+    /// that layer's part of what's selected only.
+    pub(crate) fn keep_active_selection() -> Self {
+        let mode = SelectionMode::Set;
+        Self::Batch(vec![
+            Self::Select {
+                splats: Splats::Selected,
+                mode,
+            },
+            Self::SelectFaces {
+                faces: Faces::Selected,
                 mode,
             },
         ])

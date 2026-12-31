@@ -16,6 +16,10 @@ only.
 ### Fixed
 
 - What a sandboxed tool's stroke hit no longer flickers as the stroke ends.
+- **Fill Holes' patch is lit as the surface around it**: its layer gets the light settings of the one it
+  fills (Relit, captured light, light baked in and contact shadows).
+- Adding a layer (Fill Holes, Mesh from Splats, Duplicate, Import, a plugin's) deselects what was
+  selected in the layer you were in, where nothing could deselect it any more. Undo brings it back.
 
 ### Plugin API
 

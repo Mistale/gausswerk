@@ -114,6 +114,19 @@ fn primitives_are_fitted_to_the_selection_or_placed_in_view() {
 fn fill_holes_patches_the_selected_surface() {
     let mut harness = or_skip!(harness_with(holed_surface()));
     let before = doc(&harness).splats().len();
+    let contact = gw_core::ContactShadowSettings {
+        casts: false,
+        ..Default::default()
+    };
+    let light = [
+        LayerChange::Relit(false),
+        LayerChange::CapturedLight(2.0),
+        LayerChange::LightBaked(true),
+        LayerChange::ContactShadows(contact),
+    ];
+    let change = |change| Edit::ChangeLayer { layer: 0, change };
+    let light = Edit::Batch(light.into_iter().map(change).collect());
+    make_edit(&mut harness, "Light", light);
     key(&mut harness, Key::A, Modifiers::COMMAND);
     harness.step();
     open_panel(&mut harness, "Fill Holes");
@@ -130,7 +143,15 @@ fn fill_holes_patches_the_selected_surface() {
 
     let d = doc(&harness);
     assert_eq!(d.layers().len(), 2);
-    assert_eq!(d.layers()[1].name, "Fill");
+    let (surface, patch) = (&d.layers()[0], &d.layers()[1]);
+    assert_eq!(patch.name, "Fill");
+    // The patch takes the light as the surface does.
+    assert_eq!(
+        (patch.relit, patch.captured_light, patch.light_baked),
+        (surface.relit, surface.captured_light, surface.light_baked)
+    );
+    assert_eq!(patch.contact_shadows, surface.contact_shadows);
+    assert_eq!(surface.contact_shadows, contact);
     let added: Vec<u32> = (before as u32..d.splats().len() as u32).collect();
     assert!(added.len() > 50, "{}", added.len());
     // Everything new is in the hole, on the surface, in the surface's color.
@@ -146,18 +167,18 @@ fn fill_holes_patches_the_selected_surface() {
             "{c}"
         );
     }
-    // The selection stays for another try.
-    assert_eq!(selected(&harness), before);
+    // The surface is deselected, as the patch's layer is the active one.
+    assert_eq!((selected(&harness), d.active_layer()), (0, 1));
     assert_eq!(gpu_size(&harness).0, d.splats().len());
     shot(&mut harness, "51_filled");
-    // Without the selection tint, to see how the patch blends in.
-    key(&mut harness, Key::A, Modifiers::COMMAND | Modifiers::SHIFT);
-    harness.step();
-    shot(&mut harness, "52_filled_deselected");
 
-    key(&mut harness, Key::Z, Modifiers::COMMAND);
+    // Undone, it's selected again for another try.
     key(&mut harness, Key::Z, Modifiers::COMMAND);
     assert_eq!(doc(&harness).splats().len(), before);
+    assert_eq!(
+        (selected(&harness), doc(&harness).active_layer()),
+        (before, 0)
+    );
 }
 
 /// A job that's done but left something out says so in a warning beside

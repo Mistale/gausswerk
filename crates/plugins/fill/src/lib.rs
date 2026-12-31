@@ -4,7 +4,7 @@
 pub mod fill;
 
 use gw_core::primitive::SelectionSample;
-use gw_core::{Edit, LayerChange, NewLayer};
+use gw_core::{Edit, Layer, LayerChange, NewLayer};
 use gw_plugin_api::{
     CommandAction, EditorContext, JobOutput, Panel, PanelAbout, PanelKind, Role, egui, gw_core,
 };
@@ -74,6 +74,8 @@ impl FillPanel {
         // `FillSettings` is `Copy`, so the job gets its own copy and the
         // panel's settings can change while it runs.
         let settings = self.settings;
+        // The selection lies in the active layer.
+        let light = light_of(&doc.layers()[doc.active_layer()]);
         self.settings.seed = self.settings.seed.wrapping_add(1);
         let handle = ctx.run_job("Fill Holes", move |progress| {
             let Some(fill) = source.fill(&settings, progress)? else {
@@ -89,12 +91,14 @@ impl FillPanel {
                 "Filled {} cells ({} × {} grid, cells {:.4} wide).",
                 fill.holes, fill.grid[0], fill.grid[1], fill.cell
             );
-            // The selection stays, so the fill can be undone and redone with
-            // other settings straight away.
+            let mut layer = vec![LayerChange::Transform(fill.frame)];
+            layer.extend(light);
+            // Undoing it brings the selection back, to fill again with other
+            // settings straight away.
             let edit = Edit::AddLayer {
                 name: "Fill".into(),
                 content: NewLayer::Splats(fill.splats),
-                settings: vec![LayerChange::Transform(fill.frame)],
+                settings: layer,
                 select: false,
             };
             Ok(JobOutput {
@@ -104,6 +108,18 @@ impl FillPanel {
         });
         self.job.start(handle);
     }
+}
+
+/// How `layer` takes the scene's light, for the patch to be lit as the surface
+/// around it is. Its color adjustment is in the patch's colors already
+/// ([`FillSource::gather`]).
+fn light_of(layer: &Layer) -> [LayerChange; 4] {
+    [
+        LayerChange::Relit(layer.relit),
+        LayerChange::CapturedLight(layer.captured_light),
+        LayerChange::LightBaked(layer.light_baked),
+        LayerChange::ContactShadows(layer.contact_shadows),
+    ]
 }
 
 impl Panel for FillPanel {

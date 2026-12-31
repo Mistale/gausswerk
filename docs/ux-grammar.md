@@ -133,7 +133,8 @@ sections all about it.
   are in the context area, and what adds parts adds them to it.
 - **The selection lies in the active layer:** its splats, or its faces. Selection tools, the
   Edit menu's selection, hiding and locking items and brushes that change splats or faces work there only.
-  Making another layer active clears the selection, as an undo step of its own.
+  Making another layer active clears the selection, as an undo step of its own. A command that adds
+  a layer, which becomes the active one, clears it as part of its step.
 - **A click selects what it sees,** the nearest splat or face under the pointer. A plain click on
   another layer's makes that layer active and selects there; a click that adds or takes away
   leaves other layers alone.
