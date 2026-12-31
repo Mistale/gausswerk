@@ -471,6 +471,14 @@ fn pool_cell(views: &[SkyView]) -> f32 {
 }
 
 impl SceneRenderer {
+    /// Whether the splats' contact shadows are worked out for what was last
+    /// drawn, or aren't worked out at all: what waits for them to settle asks.
+    /// (The first set is theirs; the others only refine the meshes'.)
+    pub fn splat_contact_shadows_settled(&self) -> bool {
+        let s = &self.contact_shadows;
+        s.key.is_none() || (s.done >= s.clusters.len() * DIRECTIONS && !s.moving)
+    }
+
     /// Works on the contact shadows ([`super::Lighting::contact_shadows`])
     /// for `frame`'s meshes and, if given, the splats as `splat_frame` draws
     /// them, around the meshes and [`super::Lighting::added_splats`]: one batch of directions per call. Call once a frame before

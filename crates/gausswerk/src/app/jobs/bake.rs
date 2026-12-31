@@ -5,7 +5,7 @@
 use eframe::{egui, egui_wgpu};
 use gw_core::bake::Placement;
 use gw_core::progress::Progress;
-use gw_core::{Document, Edit, Layer, LayerChange, NewLayer, SplatCloud};
+use gw_core::{ContactShadowSettings, Document, Edit, Layer, LayerChange, NewLayer, SplatCloud};
 use gw_gpu_bake::mesh::{BakeInput, BakeJob, BakeSettings, MeshViews};
 use gw_gpu_train::{TrainJob, TrainReport, TrainSettings};
 use gw_plugin_api::{BakeFinish, BakeRequest, JobError, JobHandle, JobOutput, Message};
@@ -344,8 +344,17 @@ impl BakeTask {
             Edit::AddLayer {
                 name: format!("{} splats", layer.name),
                 content: NewLayer::Splats(cloud),
-                // Lit by the scene's lights already.
-                settings: vec![LayerChange::Relit(false), LayerChange::LightBaked(true)],
+                settings: vec![
+                    // Lit by the scene's lights already.
+                    LayerChange::Relit(false),
+                    LayerChange::LightBaked(true),
+                    // Added to the capture, as the mesh is: it keeps shading
+                    // the captured splats around it.
+                    LayerChange::ContactShadows(ContactShadowSettings {
+                        captured: false,
+                        ..layer.contact_shadows
+                    }),
+                ],
                 select: false,
             },
         ]);

@@ -1,9 +1,9 @@
 //! Baking relit splat layers' light into their colors
 //! ([`gw_plugin_api::ToolAction::BakeLight`]): once relighting's sky
-//! occlusion is worked out, the splats are shaded on the GPU a batch a
-//! frame ([`LightBakeJob`]), and their new colors made into one
-//! edit in the background, with the layers' settings that would light them
-//! again.
+//! occlusion and the contact shadows are worked out, the splats are shaded
+//! on the GPU a batch a frame ([`LightBakeJob`]), and their new colors made
+//! into one edit in the background, with the layers' settings that would
+//! light them again.
 
 use eframe::{egui, egui_wgpu};
 use gw_core::{ColorAdjust, Document, Edit, LayerChange, SplatValues};
@@ -26,7 +26,8 @@ pub(super) struct LightTask {
 }
 
 enum LightPhase {
-    /// Waiting for relighting's sky occlusion to be worked out.
+    /// Waiting for relighting's sky occlusion and the contact shadows to be
+    /// worked out.
     Waiting,
     /// Shading the splats on the GPU.
     Baking(Box<LightBakeJob>),
@@ -96,7 +97,7 @@ impl LightTask {
         }
     }
 
-    /// Starts the GPU part once sky occlusion is worked out, and steps it:
+    /// Starts the GPU part once what shades the splats is worked out, and steps it:
     /// the baked colors once all are back.
     fn shade(
         &mut self,
@@ -122,9 +123,10 @@ impl LightTask {
         };
         match &mut self.phase {
             LightPhase::Waiting => {
-                // The viewport works sky occlusion out a few directions a
-                // frame; the bake takes what's there, so it waits for all.
-                if scene.sky_light_settled() {
+                // The viewport works sky occlusion and contact shadows out a
+                // few directions a frame; the bake takes what's there, so it
+                // waits for all.
+                if scene.sky_light_settled() && scene.splat_contact_shadows_settled() {
                     let layers: Vec<usize> = self.layers.iter().map(|(i, ..)| *i).collect();
                     let job =
                         LightBakeJob::new(&rs.device, splat_renderer, splats, &self.frame, &layers);

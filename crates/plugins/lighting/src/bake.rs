@@ -50,8 +50,8 @@ impl Panel for BakeLightingPanel {
                 Some(_) => None,
             });
         Some(CommandAction {
-            hint: "Waits for sky occlusion to be worked out, then shades every splat of the \
-                   active layer from all around and fits its colors."
+            hint: "Waits for sky occlusion and contact shadows to be worked out, then shades \
+                   every splat of the active layer from all around and fits its colors."
                 .into(),
             why_not,
             outcome: layer.map_or(String::new(), |layer| {

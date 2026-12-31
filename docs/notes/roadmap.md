@@ -32,9 +32,8 @@ what's ready for a contributor, needs a device to try it on, or was asked for by
   free-standing wall, a fence) costs a few percent where the sides are lit differently,
   and with SH 0 the two sides' average: the capture's cameras (`Layer::capture`) saw
   the outer side. Hidden layers aren't baked (their splats aren't in the maps).
-- One Bake Scene that bakes the relit splats, then the meshes (Splats from Mesh), in one
-  undo step: mesh layers baked first stop shading the captured splats around them
-  (their splat layers count as captured).
+- One Bake Scene that bakes the relit splats and the meshes (Splats from Mesh) in one undo
+  step: only a convenience, as baking them one by one looks the same in either order.
 - Cache the light bake's pipeline (`LightBakeJob` builds it for every bake).
 
 ## Layers

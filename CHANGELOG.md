@@ -8,6 +8,13 @@ only.
 
 ## Unreleased
 
+### Fixed
+
+- **A mesh baked into splats keeps its contact shadow**: Splats from Mesh turns Part of the capture off for
+  the layer it makes, so that it shades the captured splats around it as the mesh did. Meshes and relit
+  splats can be baked in either order.
+- **Bake Lighting waits for contact shadows**: started right after a change, it left them out.
+
 ## 0.10.0 (2027-01-01)
 
 ### Added
