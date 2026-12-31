@@ -163,3 +163,100 @@ fn the_docs_sections_are_where_theyre_said_to_be() {
         "sections that aren't on the page named (paths are from the repo's root): {lost:#?}"
     );
 }
+
+/// The files a page names in backticks outside its code blocks, such as `range.rs` or
+/// `plugins/wasm-js/build.mjs`: a name with an extension of the files the repository holds.
+fn files_named(page: &str) -> Vec<&str> {
+    const EXTENSIONS: [&str; 9] = ["rs", "wit", "wgsl", "toml", "json", "mjs", "ts", "go", "md"];
+    let in_name = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '/' | '.');
+    prose(page)
+        .into_iter()
+        // The pieces between a pair of backticks are the odd ones.
+        .flat_map(|line| line.split('`').skip(1).step_by(2))
+        .filter(|name| {
+            name.rsplit_once('.').is_some_and(|(stem, extension)| {
+                !stem.is_empty() && stem.chars().all(in_name) && EXTENSIONS.contains(&extension)
+            })
+        })
+        .collect()
+}
+
+/// The folder a page says its files are in, as in "Files named here are in
+/// `plugins/wasm-example/src`.": other folders have files of the same names
+/// (`layers.rs`, `menu.rs`), which would hide one renamed there.
+fn folder_named(page: &str) -> Option<&str> {
+    const MARKER: &str = "Files named here are in";
+    for line in prose(page) {
+        if let Some((_, rest)) = line.split_once(MARKER) {
+            let folder = rest
+                .trim_start()
+                .strip_prefix('`')
+                .and_then(|rest| rest.split_once('`'))
+                .map(|(folder, _)| folder)
+                .filter(|folder| !folder.is_empty());
+            assert!(
+                folder.is_some(),
+                "the folder after \"{MARKER}\" has to be in backticks on the same line: {line}"
+            );
+            return folder;
+        }
+    }
+    None
+}
+
+/// Every file the plugin guide names, such as `opacity_filter.rs` for an example, is in the
+/// repository: one renamed would send the guide's readers to a file that isn't there.
+#[test]
+fn the_plugin_guide_names_files_that_are_there() {
+    let root = root();
+    let listed = Command::new("git")
+        .arg("ls-files")
+        .current_dir(&root)
+        .output()
+        .ok()
+        .filter(|output| output.status.success());
+    let Some(listed) = listed else {
+        eprintln!("skipped: not in a git repository");
+        return;
+    };
+    let listed = String::from_utf8(listed.stdout).unwrap();
+    // One deleted is listed until that's staged.
+    let files: Vec<&str> = listed
+        .lines()
+        .filter(|file| root.join(file).exists())
+        .collect();
+    let is_there = |name: &str, folder: Option<&str>| match folder {
+        Some(folder) if !name.contains('/') => {
+            let path = format!("{}/{name}", folder.trim_end_matches('/'));
+            files.contains(&path.as_str())
+        }
+        _ => {
+            let ending = format!("/{name}");
+            files
+                .iter()
+                .any(|file| *file == name || file.ends_with(&ending))
+        }
+    };
+    let mut pages = files_with(&root.join("docs/plugins"), &["md"]);
+    pages.push(root.join("docs/plugins.md"));
+    let (mut found, mut missing) = (0, Vec::new());
+    for page in pages {
+        let text = std::fs::read_to_string(&page).unwrap();
+        let folder = folder_named(&text);
+        let page = page.strip_prefix(&root).unwrap().display();
+        for name in files_named(&text) {
+            found += 1;
+            if !is_there(name, folder) {
+                let entry = format!("{page}: {name}");
+                if !missing.contains(&entry) {
+                    missing.push(entry);
+                }
+            }
+        }
+    }
+    assert!(found > 40, "the check finds few file names: {found}");
+    assert!(
+        missing.is_empty(),
+        "files the plugin guide names that aren't in the repository: {missing:#?}"
+    );
+}
