@@ -20,7 +20,8 @@ impl LayersPanel {
         if paths.is_empty() {
             return;
         }
-        let unfold = matches!(ctx.active_object(), ActiveObject::Path(_));
+        let active = ctx.active_object();
+        let unfold = matches!(active, ActiveObject::Path(_)) && self.reveals(active);
         group(form, "Paths", unfold, |form| {
             for (k, path) in paths.iter().enumerate() {
                 form.scope(k, |form| {
@@ -52,8 +53,10 @@ impl LayersPanel {
             return;
         }
         let object = ActiveObject::Path(k);
+        let active = ctx.active_object() == object;
         let row = form
-            .item(&path.name, ctx.active_object() == object)
+            .item(&path.name, active)
+            .reveal(active && self.reveals(object))
             .icon(icons::PATH)
             .dimmed(!path.visible)
             .hint("Double-click to rename, right-click for more.")

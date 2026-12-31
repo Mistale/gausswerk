@@ -94,6 +94,97 @@ fn duplicate_paste_and_layer_operations() {
     assert_eq!(d.layers().len(), 1);
 }
 
+/// What becomes active elsewhere than in the outliner (by a click in the
+/// viewport, say) is unfolded to and scrolled to there.
+#[test]
+fn the_outliner_shows_what_becomes_active() {
+    let mut harness = or_skip!(harness());
+    // More layers than the outliner has room for, off to the side of the
+    // first one's splats.
+    for k in 1..=30 {
+        let mut one = grid_cloud();
+        one.truncate(1);
+        one.positions[0] = [9.0, k as f32, 0.0];
+        harness
+            .state_mut()
+            .import_layer(format!("far {k}.spz"), one);
+    }
+    harness.run_steps(30);
+    let row = |h: &Harness<'_, GausswerkApp>, name: &str| {
+        let by = egui_kittest::kittest::By::new()
+            .role(egui::accesskit::Role::Button)
+            .label_contains(name);
+        h.query(by).map(|row| row.rect())
+    };
+    let click_at = |h: &mut Harness<'_, GausswerkApp>, pos: Pos2| {
+        h.event(Event::PointerMoved(pos));
+        h.step();
+        for pressed in [true, false] {
+            h.event(Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+        }
+    };
+    // The active object's header is under the list, its ⋯ at the right.
+    let end = |h: &Harness<'_, GausswerkApp>| {
+        h.get_by_label(gw_plugin_api::icons::DOTS_THREE)
+            .rect()
+            .top()
+    };
+    let first = row(&harness, "test").expect("listed");
+    assert!(
+        first.top() > end(&harness),
+        "the first layer is last, out of view"
+    );
+
+    let middle = screen_pos(&harness, glam::Vec3::ZERO);
+    click_and_pick(&mut harness, middle, Modifiers::NONE);
+    harness.run_steps(30);
+    assert_eq!(doc(&harness).active_layer(), 0);
+    let first = row(&harness, "test").expect("listed");
+    assert!(first.bottom() <= end(&harness), "scrolled to");
+    shot(&mut harness, "outliner_scrolled");
+
+    // A row half out of view stays where it is when it's clicked, so that a
+    // double click hits it twice.
+    let above = row(&harness, "far 1 ").expect("listed");
+    let line = first.top() - above.top();
+    harness.event(Event::PointerMoved(above.center()));
+    harness.step();
+    harness.event(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 1.5 * line),
+        phase: egui::TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+    });
+    harness.run_steps(30);
+    let above = row(&harness, "far 1 ").expect("listed");
+    assert!(
+        above.top() < first.bottom() && above.bottom() > first.bottom(),
+        "half out of view: {above} in a list down to {first}"
+    );
+    let at = egui::pos2(above.center().x, above.top() + 3.0);
+    click_at(&mut harness, at);
+    harness.run_steps(30);
+    assert_eq!(doc(&harness).active_layer(), 1);
+    assert_eq!(row(&harness, "far 1 "), Some(above));
+
+    // A folded group unfolds.
+    scroll_into_view(&mut harness, |h| h.get_by_label("Splats"));
+    let arrow = harness.get_by_label("Splats").rect().left_center() - egui::vec2(10.0, 0.0);
+    click_at(&mut harness, arrow);
+    harness.run_steps(10);
+    assert_eq!(row(&harness, "test"), None, "folded");
+    click_and_pick(&mut harness, middle, Modifiers::NONE);
+    harness.run_steps(30);
+    assert_eq!(doc(&harness).active_layer(), 0);
+    let first = row(&harness, "test").expect("unfolded to");
+    assert!(first.bottom() <= end(&harness), "scrolled to");
+}
+
 /// A layer is outlined for a moment when it becomes active, as long as
 /// another one shows too. (A step is a quarter of a second of the app's
 /// time, however long it takes.)

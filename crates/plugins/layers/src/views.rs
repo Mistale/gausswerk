@@ -21,7 +21,8 @@ impl LayersPanel {
         if views.is_empty() {
             return;
         }
-        let unfold = matches!(ctx.active_object(), ActiveObject::View(_));
+        let active = ctx.active_object();
+        let unfold = matches!(active, ActiveObject::View(_)) && self.reveals(active);
         group(form, "Views", unfold, |form| {
             for (k, view) in views.iter().enumerate() {
                 form.scope(k, |form| {
@@ -60,8 +61,10 @@ impl LayersPanel {
                 ctx.move_camera(CameraMove::Go(view.pose));
             }
             let object = ActiveObject::View(k);
+            let active = ctx.active_object() == object;
             let row = form
-                .item(&view.name, ctx.active_object() == object)
+                .item(&view.name, active)
+                .reveal(active && self.reveals(object))
                 .icon(icons::VIDEO_CAMERA)
                 .dimmed(!view.visible)
                 .hint("Double-click to rename, right-click for more.")

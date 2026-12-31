@@ -62,12 +62,17 @@ pub struct LayersPanel {
     states: PerEdit<Vec<[usize; 3]>>,
     /// How many splats a layer's crop volume cuts by itself.
     cuts: PerEdit<usize, (usize, usize)>,
-    /// The active object when the tree was last drawn: a node made active
-    /// since is unfolded to and scrolled to.
+    /// The active object when the tree was last drawn: one made active since
+    /// is unfolded to and scrolled to.
     shown: Option<ActiveObject>,
 }
 
 impl LayersPanel {
+    /// Whether `object` became the active one since the tree was last drawn.
+    fn reveals(&self, object: ActiveObject) -> bool {
+        self.shown != Some(object)
+    }
+
     fn counts(&mut self, ctx: &EditorContext<'_>) -> Vec<usize> {
         let doc = ctx.document();
         let counts = self.counts.get(doc, (), || {

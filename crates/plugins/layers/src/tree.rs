@@ -23,21 +23,32 @@ struct Shown {
     /// The highest SH band the document stores.
     stored_band: u8,
     object: ActiveObject,
-    /// A node made active since the tree was last drawn: its layer, and the
-    /// node with the nodes above it, which unfold so it can be seen.
-    reveal: Option<(usize, Vec<usize>)>,
+    /// Whether `object` became active since the tree was last drawn: what
+    /// it's under unfolds, and its row is scrolled to.
+    reveal: bool,
+    /// The nodes above `object`, if it's a node.
+    above: Vec<usize>,
 }
 
 impl Shown {
-    fn reveals_in(&self, layer: usize) -> bool {
-        self.reveal.as_ref().is_some_and(|(l, _)| *l == layer)
+    /// Whether `object` is what's to be seen now.
+    fn reveals(&self, object: ActiveObject) -> bool {
+        self.reveal && self.object == object
     }
 
-    /// Whether the node revealed is under node `node` of layer `layer`.
-    fn reveals_under(&self, layer: usize, node: usize) -> bool {
-        self.reveal.as_ref().is_some_and(|(l, path)| {
-            *l == layer && path.first() != Some(&node) && path.contains(&node)
-        })
+    /// Whether what's to be seen is layer `layer` or under it.
+    fn reveals_in(&self, layer: usize) -> bool {
+        self.reveal && self.object.layer() == Some(layer)
+    }
+
+    /// Whether what's to be seen is under layer `layer`.
+    fn reveals_under(&self, layer: usize) -> bool {
+        self.reveals_in(layer) && self.object != ActiveObject::Layer(layer)
+    }
+
+    /// Whether what's to be seen is under node `node` of layer `layer`.
+    fn reveals_under_node(&self, layer: usize, node: usize) -> bool {
+        self.reveals_in(layer) && self.above.contains(&node)
     }
 }
 
@@ -66,24 +77,25 @@ impl LayersPanel {
     pub(crate) fn list(&mut self, form: &mut Form, ctx: &mut EditorContext<'_>) {
         let doc = ctx.document();
         let object = ctx.active_object();
-        let reveal = match object {
-            ActiveObject::Node { layer, node } if self.shown != Some(object) => {
-                doc.layers()[layer].mesh_scene().map(|scene| {
-                    let path = std::iter::successors(Some(node), |&n| scene.nodes[n].parent);
-                    (layer, path.collect())
-                })
-            }
-            _ => None,
+        let scene_of = |layer: usize| doc.layers()[layer].mesh_scene();
+        let above = match object {
+            ActiveObject::Node { layer, node } => scene_of(layer).map_or(Vec::new(), |scene| {
+                let parent = |&n: &usize| scene.nodes[n].parent;
+                std::iter::successors(parent(&node), parent).collect()
+            }),
+            _ => Vec::new(),
         };
         let shown = Shown {
             counts: self.counts(ctx),
             stored_band: Self::stored_band(ctx),
             object,
-            reveal,
+            reveal: self.reveals(object),
+            above,
         };
         let scene = form
             .item("Scene", object == ActiveObject::Scene)
             .icon(icons::GLOBE_HEMISPHERE_WEST)
+            .reveal(shown.reveals(ActiveObject::Scene))
             .hint("What every layer shares: the environment, the sun, relighting, exposure.");
         if scene.clicked() {
             ctx.set_active_object(ActiveObject::Scene);
@@ -128,19 +140,17 @@ impl LayersPanel {
         let ctx = std::cell::RefCell::new(ctx);
         let line = |form: &mut Form| self.layer_line(form, &mut ctx.borrow_mut(), index, shown);
         if let Some(crop) = volumes {
-            let unfold = matches!(
-                shown.object,
-                ActiveObject::CropVolume { layer, .. } if layer == index
-            );
             // Unfolded at first, so the volumes are seen to be there.
-            form.branch(fold(unfold, true), line, |form| {
+            form.branch(fold(shown.reveals_under(index), true), line, |form| {
                 for volume in 0..crop.volumes.len() {
                     let ctx = &mut ctx.borrow_mut();
-                    form.scope(volume, |form| volume_row(form, ctx, crop, (index, volume)));
+                    form.scope(volume, |form| {
+                        volume_row(form, ctx, crop, (index, volume), shown);
+                    });
                 }
             });
         } else if let Some(scene) = nodes {
-            form.branch(fold(shown.reveals_in(index), false), line, |form| {
+            form.branch(fold(shown.reveals_under(index), false), line, |form| {
                 for root in scene.children(None) {
                     node_row(form, &mut ctx.borrow_mut(), scene, (index, root), shown);
                 }
@@ -177,8 +187,10 @@ impl LayersPanel {
         let (sh, sh_hint) = Self::sh_detail(ctx, index, shown.stored_band);
         // Only layers of a kind move among and merge into each other.
         let kind = if layer.is_mesh() { "meshes" } else { "splats" };
+        let object = ActiveObject::Layer(index);
         let row = form
-            .item(&layer.name, shown.object == ActiveObject::Layer(index))
+            .item(&layer.name, shown.object == object)
+            .reveal(shown.reveals(object))
             .detail(format!("{sh}{count}"))
             .dimmed(!layer.visible)
             .key(index)
@@ -248,7 +260,7 @@ fn node_row(
         }
         let ctx = std::cell::RefCell::new(ctx);
         form.branch(
-            fold(shown.reveals_under(layer, node), false),
+            fold(shown.reveals_under_node(layer, node), false),
             |form| node_line(form, &mut ctx.borrow_mut(), scene, (layer, node), shown),
             |form| {
                 for child in children {
@@ -292,7 +304,7 @@ fn node_line(
         .item(&n.name, shown.object == object)
         .detail(count)
         .dimmed(!n.visible)
-        .reveal(shown.reveal.is_some() && shown.object == object)
+        .reveal(shown.reveals(object))
         .hint(hover)
         .menu(|form| LayersPanel::node_menu(form, ctx, layer, node));
     if row.clicked() {
@@ -328,6 +340,7 @@ fn volume_row(
     ctx: &mut EditorContext<'_>,
     crop: &Crop,
     (layer, volume): (usize, usize),
+    shown: &Shown,
 ) {
     let v = &crop.volumes[volume];
     let object = ActiveObject::CropVolume { layer, volume };
@@ -337,7 +350,8 @@ fn volume_row(
             LayersPanel::set_volume_enabled(ctx, layer, volume, !v.enabled);
         }
         let row = form
-            .item(volume_name(crop, volume), ctx.active_object() == object)
+            .item(volume_name(crop, volume), shown.object == object)
+            .reveal(shown.reveals(object))
             .icon(volume_icon(v.cut))
             .dimmed(!v.enabled)
             .hint(if v.cut {

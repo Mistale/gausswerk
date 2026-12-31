@@ -20,7 +20,8 @@ impl LayersPanel {
         if measurements.is_empty() {
             return;
         }
-        let unfold = matches!(ctx.active_object(), ActiveObject::Measurement(_));
+        let active = ctx.active_object();
+        let unfold = matches!(active, ActiveObject::Measurement(_)) && self.reveals(active);
         group(form, "Measurements", unfold, |form| {
             for (k, m) in measurements.iter().enumerate() {
                 form.scope(k, |form| {
@@ -51,8 +52,10 @@ impl LayersPanel {
             return;
         }
         let object = ActiveObject::Measurement(k);
+        let active = ctx.active_object() == object;
         let row = form
-            .item(&m.name, ctx.active_object() == object)
+            .item(&m.name, active)
+            .reveal(active && self.reveals(object))
             .icon(icons::RULER)
             .dimmed(!m.visible)
             .hint("Double-click to rename, right-click for more.")

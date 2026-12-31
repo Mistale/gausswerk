@@ -155,11 +155,13 @@ impl<'a> View<'a> {
     }
 
     /// Scrolls to the item `id`, just drawn, if it's to be seen and isn't yet.
+    /// One under the pointer is seen, if only in part: it was probably
+    /// clicked, and mustn't move away before a second click.
     pub(super) fn show_item(&self, ui: &egui::Ui, id: &str, response: &egui::Response) {
         if self.reveal.as_deref() != Some(id) {
             return;
         }
-        if ui.clip_rect().contains_rect(response.rect) {
+        if ui.clip_rect().contains_rect(response.rect) || response.contains_pointer() {
             self.now.borrow_mut().revealed = true;
         } else {
             response.scroll_to_me(Some(egui::Align::Center));
