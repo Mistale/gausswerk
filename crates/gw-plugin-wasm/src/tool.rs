@@ -9,6 +9,7 @@
 
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::Weak;
 
 use gw_plugin_api::glam::Vec3;
 use gw_plugin_api::gw_core::paint::PaintPreview;
@@ -266,6 +267,9 @@ pub(crate) struct WasmTool {
     /// color when its marks were last asked for: none since it was picked,
     /// or since it asked for a redraw.
     marks_asked: Option<(u64, u64, egui::Color32)>,
+    /// Can be upgraded until the answer to its last stroke's hits is done
+    /// ([`Instance::ask_hits`]).
+    hits_until_done: Weak<()>,
     /// The answers to its calls still to be done, oldest first.
     answers: VecDeque<Pending<ToolAnswer>>,
     /// The options' widgets, or why they can't be shown.
@@ -318,6 +322,7 @@ impl WasmTool {
             camera: None,
             stroke_rules: StrokeRules::default(),
             marks_asked: None,
+            hits_until_done: Weak::new(),
             answers: VecDeque::new(),
             options: Ok(Vec::new()),
             asking_options: Asking::default(),
@@ -700,8 +705,12 @@ impl Tool for WasmTool {
             faces: crate::host::numbered(doc, faces),
         };
         // Its edit is made by the plugin's frame hook, later in the frame.
-        self.instance.ask_hits(&self.caller(), &self.spec.id, hits);
+        self.hits_until_done = self.instance.ask_hits(&self.caller(), &self.spec.id, hits);
         None
+    }
+
+    fn works_on_hits(&self) -> bool {
+        self.hits_until_done.strong_count() > 0
     }
 
     fn options_ui(&mut self, ui: &mut egui::Ui, ctx: &mut EditorContext<'_>) {

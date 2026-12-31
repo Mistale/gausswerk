@@ -13,12 +13,17 @@ only.
 - **Separate shows what a stroke takes in**, while you paint it and after: the splats it uses are
   striped green for the object and red for its surroundings.
 
+### Fixed
+
+- What a sandboxed tool's stroke hit no longer flickers as the stroke ends.
+
 ### Plugin API
 
 - `ctx.tint_splats` marks splats for a frame, as `tint_faces` does faces: in a color, or with stripes,
   which no selection has. `PaintPreview::marked` shows what a stroke hits the same way.
 - Sandboxed plugins (contract 0.3.1) mark splats too: `app-control.show-splat-tint` with a `tint-look`,
   and `hit-preview.set-look` for a stroke. Plugins built for 0.3.0 load as before.
+- `Tool::works_on_hits` keeps a finished stroke's preview shown while the tool works on its hits.
 - **Breaking: `gw_core::paint::PaintPreview` has a new field, `look`**: build one with
   `..PaintPreview::new(paint)`, as its docs say, and it's `None`.
 - **Breaking: `ToolAction` gains `TintSplats`**: only code that matches on `ToolAction` needs a new

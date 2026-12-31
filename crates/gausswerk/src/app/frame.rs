@@ -231,6 +231,8 @@ impl GausswerkApp {
                 .active
                 .is_none_or(|i| self.registry.tools_mut()[i].about().shows_selection);
         let mut previews = self.apply_actions(ctx);
+        // After the frame hooks, which do what sandboxed tools answer.
+        self.drop_answered_stroke();
         self.sync_gpu();
         self.sync_environment();
         if self.selecting.pending.is_some()
@@ -471,8 +473,7 @@ impl GausswerkApp {
                 delta,
             });
         }
-        let pending = self.selecting.pending.as_ref();
-        if let Some(painted) = pending.and_then(|p| p.painted_faces.clone()) {
+        if let Some(painted) = self.selecting.painted_faces() {
             parts.push(ShownParts {
                 parts: painted,
                 delta: Mat4::IDENTITY,
@@ -548,7 +549,7 @@ impl GausswerkApp {
                 .as_ref()
                 .filter(|p| p.tool.is_none() && p.answer_to.is_none())
                 .map(|p| p.mode),
-            paint_preview: self.selecting.pending.as_ref().and_then(|p| p.paint),
+            paint_preview: self.selecting.paint(),
             hide_selection: !tint_selected,
             tints,
             selection_color: self.appearance.selection_color(),

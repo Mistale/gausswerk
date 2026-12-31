@@ -24,7 +24,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::{Arc, Weak, mpsc};
 
 use gw_plugin_api::gw_core::{Base, Document};
 use gw_plugin_api::{EditorContext, FrameHook, Notice, Request, RequestId, egui};
@@ -154,6 +154,9 @@ pub(crate) struct Answer {
     pub one_step: bool,
     /// It's a command panel's run ([`Instance::ask_run`]).
     pub run: bool,
+    /// Of a tool's hits: dropped with the answer, which tells the tool that
+    /// it's done ([`Answers::deliver_hits`]).
+    pub undone: Option<Arc<()>>,
 }
 
 /// The answers the frame hook hasn't done yet, in the order their calls
@@ -187,7 +190,22 @@ impl Answers {
         from: &Caller,
         one_step: bool,
     ) -> impl FnOnce(Result<Reply, CallError>) + Send + 'static {
-        self.deliver_as(from, one_step, false)
+        self.deliver_as(from, one_step, false, None)
+    }
+
+    /// As [`Self::deliver`], for the hits given to the tool `from`, made one
+    /// step. What's returned beside it can be upgraded until the answer is
+    /// done, or won't come.
+    pub(crate) fn deliver_hits(
+        &self,
+        from: &Caller,
+    ) -> (
+        impl FnOnce(Result<Reply, CallError>) + Send + 'static,
+        Weak<()>,
+    ) {
+        let undone = Arc::new(());
+        let until_done = Arc::downgrade(&undone);
+        (self.deliver_as(from, true, false, Some(undone)), until_done)
     }
 
     /// As [`Self::deliver`], for the run of the command `from`.
@@ -195,7 +213,7 @@ impl Answers {
         &self,
         from: &Caller,
     ) -> impl FnOnce(Result<Reply, CallError>) + Send + 'static {
-        self.deliver_as(from, false, true)
+        self.deliver_as(from, false, true, None)
     }
 
     fn deliver_as(
@@ -203,6 +221,7 @@ impl Answers {
         from: &Caller,
         one_step: bool,
         run: bool,
+        undone: Option<Arc<()>>,
     ) -> impl FnOnce(Result<Reply, CallError>) + Send + 'static {
         let (send, from) = (self.send.clone(), from.clone());
         move |reply| {
@@ -212,6 +231,7 @@ impl Answers {
                 reply,
                 one_step,
                 run,
+                undone,
             });
         }
     }
@@ -380,6 +400,7 @@ impl Instance {
                 Err(_) if answer.run => {}
                 Err(e) => ctx.say(format!("{}: {e}", from.name)),
             }
+            drop(answer.undone);
         }
         // After the edits, so that framing the selection frames what a call
         // before it selected.

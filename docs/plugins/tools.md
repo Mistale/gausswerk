@@ -108,7 +108,8 @@ Read `crates/plugins/paint` and `crates/plugins/similar`.
 ### Showing a stroke while it's painted
 
 A step's `PaintPreview` draws the splats hit so far as painted, by the brush's falloff and a
-`hardness`. A later step's preview replaces it.
+`hardness`. A later step's preview replaces it. It ends when `receive` returns; if your tool works on the
+hits for longer, say so with `Tool::works_on_hits`.
 
 With `live: true`, the tool also gets the hits so far every few frames, as `StrokeResult::LiveHits`.
 Its edit still comes with `Hits`.

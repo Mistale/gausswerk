@@ -744,6 +744,7 @@ impl Instance {
                 reply: reply.map_err(CallError::Plugin),
                 one_step: false,
                 run: false,
+                undone: None,
             });
             false
         });

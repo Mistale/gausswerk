@@ -28,6 +28,8 @@ pub(super) struct Selecting {
     /// A step of it that a discarded pass couldn't send, for the next pass
     /// (see `act_and_paint`).
     pub(super) unsent: Option<SelectionRequest>,
+    /// The last stroke, while its tool works on its hits.
+    pub(super) handed_over: Option<HandedOver>,
     /// The faces of the last selection stroke, for the next one to reuse.
     pub(super) last_face_stroke: Option<FaceStroke>,
     /// Soft selection's field around the selection, and what it was made
@@ -64,6 +66,23 @@ impl Selecting {
         }
     }
 
+    /// How the splats that the stroke being made or read back hit are drawn,
+    /// or those of one its tool still works on.
+    pub(super) fn paint(&self) -> Option<PaintPreview> {
+        match &self.pending {
+            Some(pending) => pending.paint,
+            None => self.handed_over.as_ref().map(|stroke| stroke.paint),
+        }
+    }
+
+    /// The faces as [`Self::paint`] leaves them.
+    pub(super) fn painted_faces(&self) -> Option<Arc<DrawnParts>> {
+        match &self.pending {
+            Some(pending) => pending.painted_faces.clone(),
+            None => self.handed_over.as_ref()?.painted_faces.clone(),
+        }
+    }
+
     /// Drops a stroke that won't be finished (its tool went, or Escape
     /// cancelled it), which would keep the selection busy for good. A
     /// finished one is still read back and applied.
@@ -80,6 +99,12 @@ impl Selecting {
     /// once read back.
     #[cfg(feature = "wasm-plugins")]
     pub(super) fn forget(&mut self, gone: &gw_plugin_api::Unregistered) {
+        self.handed_over = (self.handed_over.take()).and_then(|stroke| {
+            Some(HandedOver {
+                tool: gone.tool(stroke.tool)?,
+                ..stroke
+            })
+        });
         let Some(pending) = &mut self.pending else {
             return;
         };
@@ -141,6 +166,20 @@ pub(super) struct PendingSelection {
     /// Its tool or asker was a plugin's that was taken out since: its hits
     /// go to no one.
     pub(super) orphaned: bool,
+}
+
+/// A finished stroke whose tool has its hits but still works on them
+/// ([`gw_plugin_api::Tool::works_on_hits`]), as a sandboxed plugin does on a
+/// thread of its own: it goes on being shown as it was. The renderer has its
+/// hits until the next stroke begins.
+pub(super) struct HandedOver {
+    /// By index.
+    tool: usize,
+    paint: PaintPreview,
+    painted_faces: Option<Arc<DrawnParts>>,
+    /// The document it was made on and its revision: after an edit, the
+    /// hits may be of other splats.
+    made_on: (Id, u64),
 }
 
 /// Faces to highlight: per placed primitive, a key for their vertex
@@ -243,6 +282,8 @@ impl GausswerkApp {
             let rect = self.viewport.rect;
             let drawn = crate::viewport::drawn_rect(rect, self.viewport.render_rect());
             let render_offset = (rect.min - drawn.min) * ctx.pixels_per_point();
+            // Its hits are gone once this one begins.
+            self.selecting.handed_over = None;
             self.selecting.pending = Some(PendingSelection {
                 mode: step.mode,
                 label: step
@@ -353,6 +394,7 @@ impl GausswerkApp {
         };
         let made = match pending.tool {
             Some(tool) => {
+                let made_on = (doc.id(), doc.revision());
                 let named = self.registry.tools_mut().get_mut(tool).and_then(|t| {
                     if let Some(cells) = blend {
                         t.receive(StrokeResult::BlendCells(cells), doc);
@@ -366,6 +408,12 @@ impl GausswerkApp {
                     let faces = faces.map(|f| layer_face_hits(f, pending.layer));
                     let faces = &faces.unwrap_or_default();
                     t.receive(StrokeResult::Hits { hits: &hits, faces }, doc)
+                });
+                self.selecting.handed_over = pending.paint.map(|paint| HandedOver {
+                    tool,
+                    paint,
+                    painted_faces: pending.painted_faces,
+                    made_on,
                 });
                 named.is_some_and(|named| self.edit_if_free(named))
             }
@@ -420,6 +468,17 @@ impl GausswerkApp {
         }
         // The next stroke may take its geometry (see `FaceStroke::reusable`).
         self.selecting.last_face_stroke = pending.faces;
+    }
+
+    /// Ends showing the stroke whose hits a tool got, once the tool is done
+    /// with them or the document has changed.
+    pub(super) fn drop_answered_stroke(&mut self) {
+        let made_on = self.session.document().map(|d| (d.id(), d.revision()));
+        let tools = self.registry.tools_mut();
+        self.selecting.handed_over.take_if(|stroke| {
+            let works = tools.get(stroke.tool).is_some_and(|t| t.works_on_hits());
+            !works || made_on != Some(stroke.made_on)
+        });
     }
 
     /// Hands a live stroke's hits so far to its tool, once they've been

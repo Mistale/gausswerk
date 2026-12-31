@@ -1121,6 +1121,52 @@ fn a_sandboxed_tool_picks_the_surface_and_previews_its_hits_in_the_app() {
     );
 }
 
+/// What a sandboxed tool's stroke hit goes on being shown until the plugin has
+/// answered, a frame or more after the app hands it the hits: at every frame it's red,
+/// or erased.
+#[test]
+fn a_sandboxed_tools_stroke_is_shown_until_the_plugin_has_answered() {
+    let Some(component) = wasm_example() else {
+        return;
+    };
+    let mut harness = or_skip!(harness());
+    register_wasm_example(harness.state_mut(), component);
+    harness.step();
+    pick_tool(&mut harness, "Erase Brush");
+    let a = screen_pos(&harness, Vec3::new(-0.6, 0.0, 0.0));
+    let b = screen_pos(&harness, Vec3::new(0.6, 0.0, 0.0));
+    // Red halfway, clear of the brush's circle at the end.
+    let red = |harness: &mut Harness<'_, GausswerkApp>| {
+        let at = (a + (b - a) * 0.5) * harness.ctx.pixels_per_point();
+        let image = harness.render().expect("render");
+        let (x, y) = (at.x as u32, at.y as u32);
+        (y - 4..y + 4)
+            .flat_map(|y| (x - 4..x + 4).map(move |x| (x, y)))
+            .map(|(x, y)| image.get_pixel(x, y).0)
+            .any(|[r, g, ..]| i32::from(r) > i32::from(g) + 80)
+    };
+    press_and_move(&mut harness, a, b);
+    step_answered(&mut harness, 2);
+    assert!(red(&mut harness), "during the stroke");
+    harness.event(Event::PointerButton {
+        pos: b,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
+    let mut frames = 0;
+    loop {
+        harness.step();
+        let erased = doc(&harness).state_counts().deleted > 0;
+        assert_ne!(red(&mut harness), erased, "frame {frames} after the stroke");
+        if erased {
+            break;
+        }
+        frames += 1;
+        assert!(frames < 1000, "the plugin never answered");
+    }
+}
+
 /// The example's Layer Note, typed as a user does: kept once the field is left, in one
 /// step, and shown at its pin, which stays at its place in the scene as the camera
 /// moves.

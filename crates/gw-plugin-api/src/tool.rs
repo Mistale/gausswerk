@@ -58,6 +58,16 @@ pub trait Tool {
         None
     }
 
+    /// Whether it's still working on the hits of its last stroke, which it got
+    /// in [`Self::receive`] ([`StrokeResult::Hits`]). The app shows the
+    /// stroke's preview until it isn't, so that what comes of the hits (an
+    /// edit, a mark) takes the preview's place with no frame between. Asked
+    /// every frame after a stroke. `false` by default, for a tool that's done
+    /// with them when `receive` returns.
+    fn works_on_hits(&self) -> bool {
+        false
+    }
+
     /// The answer to what the tool asked with `id` ([`EditorContext::ask`]),
     /// while it's still the active tool (one that comes after is dropped).
     /// It may edit and ask again through `ctx`.

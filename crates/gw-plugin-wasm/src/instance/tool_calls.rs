@@ -2,6 +2,8 @@
 //! moves, commands, options and hits, each made on the plugin's thread and
 //! answered a frame or more later.
 
+use std::sync::Weak;
+
 use gw_plugin_api::glam::Vec3;
 use gw_plugin_api::gw_core::{Base, Document};
 
@@ -259,8 +261,9 @@ impl Instance {
     }
 
     /// Hands tool `tool`, `from`, a stroke's hits; the frame hook makes what
-    /// it asks for, as one undo step.
-    pub(crate) fn ask_hits(&self, from: &Caller, tool: &str, hits: crate::tool::Hits) {
+    /// it asks for, as one undo step. What's returned can be upgraded until
+    /// then.
+    pub(crate) fn ask_hits(&self, from: &Caller, tool: &str, hits: crate::tool::Hits) -> Weak<()> {
         self.changed();
         let tool = tool.to_owned();
         let call = move |running: &mut Running, doc| {
@@ -289,10 +292,11 @@ impl Instance {
                 base,
             }))
         };
-        let deliver = self.answers.deliver(from, true);
+        let (deliver, until_done) = self.answers.deliver_hits(from);
         let deliver = move |reply: Result<Result<Reply, String>, CallError>| {
             deliver(reply.and_then(|r| r.map_err(CallError::Plugin)))
         };
         self.call(On::Document, call, deliver);
+        until_done
     }
 }
