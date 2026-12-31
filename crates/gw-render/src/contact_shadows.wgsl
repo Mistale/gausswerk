@@ -1,6 +1,10 @@
 // Contact shadows on splats. `project.wgsl` is prepended.
 //
-// `cull` (once per run) lists the splats any direction's map can see:
+// Casters that stand apart form clusters, each with a run of its own over
+// maps around it (`scene/contact_shadows.rs`). A splat is shaded in the run of
+// the cluster nearest to it, and blocks the sky in all whose maps see it.
+//
+// `cull` (once per cluster) lists the splats any direction's map can see:
 // only those are drawn into the maps and shaded. `args` turns their count
 // into indirect draw and dispatch arguments. `main` adds one batch of sky
 // directions to each listed splat's running sums and, after the last batch,
@@ -40,6 +44,11 @@ struct ContactShadowParams {
     up: vec4<f32>,
     // x: the neighbourhood cells' size (0: each splat keeps its own).
     pool: vec4<f32>,
+    // The box around each cluster's casters; `lo.w`: its size.
+    cluster_lo: array<vec4<f32>, 4>,
+    cluster_hi: array<vec4<f32>, 4>,
+    // x: the cluster this batch is for, y: how many there are.
+    cluster: vec4<u32>,
     place: Placement,
     lattice: array<vec4<f32>, 256>,
 };
@@ -52,8 +61,8 @@ struct ContactShadowParams {
 // Per listed splat, two words × SUM_SCALE: Σ w·seen·open (low 16 bits) and
 // Σ w·seen (high), then Σ w over every direction.
 @group(0) @binding(5) var<storage, read_write> sums: array<u32>;
-// Per splat, four to a word: the darkening × 255. Cleared before the last
-// batch; `pool` ORs in the listed splats' bytes.
+// Per splat, four to a word: the darkening × 255. Cleared before the first
+// cluster; `pool` ORs in the bytes of the splats shaded with its cluster.
 @group(0) @binding(6) var<storage, read_write> shade: array<atomic<u32>>;
 // This batch's depth maps of the meshes, of the captured splat layers and of
 // the added ones, each alone; and which splat each texel of the last shows.
@@ -66,7 +75,7 @@ struct ContactShadowParams {
 @group(0) @binding(10) var<storage, read_write> candidates: array<u32>;
 @group(0) @binding(11) var<storage, read_write> candidate_count: atomic<u32>;
 
-// All of a run's maps, for `cull`.
+// All of a cluster's maps, for `cull`.
 struct CullParams {
     matrices: array<mat4x4<f32>, 64>,
     // The world box around everything the maps see.
@@ -89,7 +98,8 @@ const POOL_PROBES: u32 = 16u;
 const POOL_SCALE: f32 = 4096.0;
 // Less light than this in a splat's cells (× POOL_SCALE): it keeps its own.
 const POOL_MIN: f32 = 0.01 * POOL_SCALE;
-// In `sums` after the last batch: the splat doesn't receive contact shadows.
+// In `sums` after the last batch: the splat doesn't receive contact shadows,
+// or does from another cluster.
 const NOT_RECEIVING: u32 = 0xffffffffu;
 
 const HIDDEN: u32 = 2u;
@@ -140,7 +150,23 @@ fn placed_splat(i: u32, placed: ptr<function, Placed>, contact: ptr<function, u3
     return true;
 }
 
-// Lists splat `i` if any of the run's maps sees some of it.
+// The cluster of casters nearest to `p`, for its size. As in `scene/pbr.wgsl`.
+fn nearest_cluster(p: vec3<f32>) -> u32 {
+    var nearest = 0u;
+    var least = 1e30;
+    for (var i = 0u; i < sky.cluster.y; i++) {
+        let lo = sky.cluster_lo[i];
+        let outside = max(max(lo.xyz - p, p - sky.cluster_hi[i].xyz), vec3<f32>(0.0));
+        let distance = length(outside) / lo.w;
+        if distance < least {
+            least = distance;
+            nearest = i;
+        }
+    }
+    return nearest;
+}
+
+// Lists splat `i` if any of the cluster's maps sees some of it.
 @compute @workgroup_size(256)
 fn cull(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = gid.x + gid.y * sky.counts.w * 256u;
@@ -228,7 +254,9 @@ fn update(slot: u32, i: u32) {
     var axis = vec4<f32>(0.0);
     var placed: Placed;
     var contact = 0u;
-    let receives = placed_splat(i, &placed, &contact) && (contact & CONTACT_RECEIVES) != 0u;
+    let receives = placed_splat(i, &placed, &contact)
+        && (contact & CONTACT_RECEIVES) != 0u
+        && nearest_cluster(placed.center) == sky.cluster.x;
     let captured = (contact & CONTACT_CAPTURED) != 0u;
     let own_layer = state_layer(state[i]);
     if receives {
@@ -241,7 +269,9 @@ fn update(slot: u32, i: u32) {
             let texel = sky.texels[j];
             let p = sky.matrices[j] * vec4<f32>(placed.center, 1.0);
             let uv = vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
-            if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || p.z < 0.0 || p.z > 1.0 {
+            // (Nearer the sky than the maps begin, nothing within reach is in
+            // the way: the lookups find that.)
+            if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || p.z > 1.0 {
                 continue;
             }
             // The splat's own extent towards the sky, so neither it nor its

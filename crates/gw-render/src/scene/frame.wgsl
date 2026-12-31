@@ -42,16 +42,21 @@ struct Frame {
 @group(0) @binding(5) var shadow_sampler: sampler_comparison;
 
 // Contact shadows (`scene/contact_shadows.rs`) or another pass's sky maps
-// (`scene/light_maps.rs`): depth maps of what blocks the sky, seen from sky directions (`MAX_DIRECTIONS` at most).
+// (`scene/light_maps.rs`): depth maps of what blocks the sky, seen from sky
+// directions, for each cluster of casters that stand together.
 struct Sky {
-    // World to each direction's map: xy in NDC, z the depth (0–1).
-    matrices: array<mat4x4<f32>, 128>,
+    // World to each direction's map: xy in NDC, z the depth (0–1). A
+    // cluster's maps come after the other's.
+    matrices: array<mat4x4<f32>, 256>,
     // xyz: unit direction towards the sky; w: its map's texel size in world units.
-    dirs: array<vec4<f32>, 128>,
-    // x: directions (0 = off), y: strength (0–1).
+    dirs: array<vec4<f32>, 256>,
+    // x: directions of each cluster (0 = off), y: strength (0–1), z: clusters.
     params: vec4<f32>,
     // xyz: the scene's up axis.
     up: vec4<f32>,
+    // The box around each cluster's casters; `lo.w`: its size.
+    cluster_lo: array<vec4<f32>, 4>,
+    cluster_hi: array<vec4<f32>, 4>,
 };
 
 @group(0) @binding(6) var<uniform> sky: Sky;

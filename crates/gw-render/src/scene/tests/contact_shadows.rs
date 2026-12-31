@@ -336,11 +336,11 @@ fn added_splats_shade_a_capture_without_meshes() {
         render_layers(&[], Some(&splats), &layers, lighting, 1.2, 0)
     };
     let wall = (Vec3::new(-1.0, -2.0, -8.0), Vec3::new(1.0, 0.0, -8.0));
-    let Some(on) = lit(Some(wall)) else {
+    let Some(on) = lit(vec![wall]) else {
         eprintln!("no GPU adapter; skipping");
         return;
     };
-    let off = lit(None).unwrap();
+    let off = lit(Vec::new()).unwrap();
     let (near, near_off) = (luma(pixel(&on, 32, 45)), luma(pixel(&off, 32, 45)));
     assert!(near < near_off * 0.96, "near {near}, without {near_off}");
     let (aside, aside_off) = (luma(pixel(&on, 12, 45)), luma(pixel(&off, 12, 45)));
@@ -377,7 +377,7 @@ fn an_added_layer_does_not_shade_itself() {
             ..Default::default()
         };
         let lighting = Lighting {
-            added_splats: Some((Vec3::new(-1.0, -2.0, -9.0), Vec3::new(1.0, 1.0, -6.5))),
+            added_splats: vec![(Vec3::new(-1.0, -2.0, -9.0), Vec3::new(1.0, 1.0, -6.5))],
             ..contact_lighting(true)
         };
         contact_shade(scenes, &splats, &layers, lighting)
@@ -412,6 +412,112 @@ fn an_added_layer_does_not_shade_itself() {
             .all(|&s| (s - others[2]).abs() < 0.15 * others[2]),
         "{of_front:?}"
     );
+}
+
+#[test]
+fn casters_far_apart_are_shaded_as_finely_as_alone() {
+    // A splat shed added to captured ground, then with others far away, of
+    // which one more than there can be clusters.
+    let mut splats = SplatCloud::with_capacity(0, 0);
+    splat_sheet(&mut splats, 1, -2.0, [-3.0, 3.0], [-11.0, -5.0], 0.05);
+    let ground = splats.len();
+    let shed = |splats: &mut SplatCloud, x: f32| {
+        splat_sheet(splats, 2, -7.0, [x - 1.0, x + 1.0], [-2.0, 0.0], 0.05);
+        splat_sheet(splats, 1, 0.0, [x - 1.0, x + 1.0], [-9.0, -7.0], 0.05);
+        let lo = Vec3::new(x - 1.0, -2.0, -9.0);
+        (lo, lo + Vec3::new(2.0, 2.0, 2.0))
+    };
+    let boxes = [0.0, 60.0, -150.0, 400.0, 420.0].map(|x| shed(&mut splats, x));
+    let layers = TestLayers {
+        splats: vec![LayerParams::default(), contact_layer(true, true, false)],
+        layer_of: (0..splats.len()).map(|i| (i >= ground) as u16).collect(),
+        ..Default::default()
+    };
+    let shade = |count: usize| {
+        let lighting = Lighting {
+            added_splats: boxes[..count].to_vec(),
+            ..contact_lighting(true)
+        };
+        contact_shade(&[], &splats, &layers, lighting)
+    };
+    let Some(alone) = shade(1) else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mean =
+        |shade: &[u8]| shade[..ground].iter().map(|&s| f32::from(s)).sum::<f32>() / ground as f32;
+    assert!(mean(&alone) > 10.0, "{}", mean(&alone));
+    for count in 2..=boxes.len() {
+        let together = shade(count).unwrap();
+        // Splat by splat: a coarser map smears the shadow's edges.
+        let off = (alone.iter().zip(&together).take(ground))
+            .map(|(&a, &b)| f32::from(a.abs_diff(b)))
+            .sum::<f32>()
+            / ground as f32;
+        eprintln!("{count} sheds: {off} off, of {}", mean(&alone));
+        // From three on, the maps are smaller.
+        assert!(off < 0.1 * mean(&alone), "{count} sheds: {off} off");
+    }
+}
+
+#[test]
+fn meshes_far_apart_are_shaded_as_finely_as_alone() {
+    // A mesh porch over a mesh floor, alone and with another far away.
+    let ground = floor(-3.0, 3.0, -11.0, -5.0, -2.0);
+    let porch = floor(-1.0, 1.0, -9.0, -7.0, -1.0);
+    let far = floor(200.0, 202.0, -9.0, -7.0, -1.0);
+    let shot = |scenes: &[&MeshScene], on| render(scenes, None, contact_lighting(on), 1.2);
+    let Some(alone) = shot(&[&ground, &porch], true) else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let off = shot(&[&ground, &porch], false).unwrap();
+    let both = shot(&[&ground, &porch, &far], true).unwrap();
+    let difference = |a: &[[u8; 4]], b: &[[u8; 4]]| {
+        let pairs = a.iter().zip(b);
+        pairs.map(|(&a, &b)| (luma(a) - luma(b)).abs()).sum::<f32>() / a.len() as f32
+    };
+    let (shadow, change) = (difference(&alone, &off), difference(&alone, &both));
+    eprintln!("the shadow changes pixels by {shadow}, the far porch by {change}");
+    assert!(shadow > 0.5, "{shadow}");
+    assert!(change < 0.05 * shadow, "{change} of {shadow}");
+}
+
+#[test]
+fn reach_limits_what_shades() {
+    // An added deck, and a tall captured wall 4 behind it (about 3 of its
+    // sizes): only a reach that gets there lets the wall shade the deck.
+    let mut splats = SplatCloud::with_capacity(0, 0);
+    splat_sheet(&mut splats, 2, -13.0, [-6.0, 6.0], [-2.0, 6.0], 0.1);
+    let wall = splats.len();
+    splat_sheet(&mut splats, 1, -1.0, [-1.0, 1.0], [-9.0, -7.0], 0.05);
+    let layers = TestLayers {
+        splats: vec![LayerParams::default(), contact_layer(true, true, false)],
+        layer_of: (0..splats.len()).map(|i| (i >= wall) as u16).collect(),
+        ..Default::default()
+    };
+    let deck = |reach| {
+        let lighting = Lighting {
+            added_splats: vec![(Vec3::new(-1.0, -1.0, -9.0), Vec3::new(1.0, -1.0, -7.0))],
+            contact_shadows: Some(ContactShadows {
+                reach,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let shade = contact_shade(&[], &splats, &layers, lighting)?;
+        let of = &shade[wall..];
+        Some(of.iter().map(|&s| f32::from(s)).sum::<f32>() / of.len() as f32)
+    };
+    let reaches = [0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 16.0];
+    let Some(shades) = reaches.map(deck).into_iter().collect::<Option<Vec<f32>>>() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    eprintln!("{reaches:?}: {shades:?}");
+    assert!(shades[1] < 2.0, "{shades:?}");
+    assert!(shades[6] > 20.0, "{shades:?}");
+    assert!(shades.windows(2).all(|w| w[1] >= w[0] - 0.5), "{shades:?}");
 }
 
 /// Times contact shadow frames on a big scene: a porch-sized box on a

@@ -25,6 +25,9 @@ pub(crate) struct OccluderTargets<'a> {
     pub added_ids: &'a wgpu::TextureView,
 }
 
+/// Most clusters of casters (`cluster_lo` in the shaders).
+pub(crate) const MAX_CLUSTERS: usize = 4;
+
 /// Most directions [`SplatRenderer::accumulate_contact_shadows`] takes at once.
 pub(crate) const MAX_BATCH: usize = 4;
 
@@ -36,9 +39,13 @@ pub(crate) struct ContactShadowBatch<'a> {
     /// Splats take the darkening of the cells this size around them; 0:
     /// each keeps its own. The same for every batch of a run.
     pub cell: f32,
-    /// Start the sums from zero.
+    /// All clusters' boxes, which one this is for, and how many there are.
+    pub clusters: ClusterBoxes,
+    pub cluster: (usize, usize),
+    /// The cluster's first: starts the sums from zero.
     pub first: bool,
-    /// Turn the sums into the darkening that's drawn.
+    /// The cluster's last: turns the sums into the darkening of the splats it
+    /// shades. After the last cluster's, that's what is drawn.
     pub last: bool,
     /// Depth arrays (a layer per view) of the meshes, of captured splat
     /// layers and of added ones, each alone.
@@ -49,6 +56,15 @@ pub(crate) struct ContactShadowBatch<'a> {
     pub added_ids: &'a wgpu::TextureView,
     /// A comparison sampler (`LessEqual`).
     pub sampler: &'a wgpu::Sampler,
+}
+
+/// The box around each cluster's casters, as the shaders have them; `lo`'s
+/// last is its size.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct ClusterBoxes {
+    pub lo: [[f32; 4]; MAX_CLUSTERS],
+    pub hi: [[f32; 4]; MAX_CLUSTERS],
 }
 
 /// Mirrors `ContactShadowParams` in `contact_shadows.wgsl`.
@@ -63,11 +79,14 @@ struct ContactShadowParams {
     up: [f32; 4],
     /// The neighbourhood cells' size (x); only batches set it.
     pool: [f32; 4],
+    /// Only batches set these.
+    clusters: ClusterBoxes,
+    cluster: [u32; 4],
     place: Placement,
     lattice: LatticePoints,
 }
 
-/// Most maps a run has (`CullParams` in `contact_shadows.wgsl`).
+/// Most maps a cluster has (`CullParams` in `contact_shadows.wgsl`).
 const MAX_VIEWS: usize = 64;
 
 /// Mirrors `CullParams` in `contact_shadows.wgsl`.
@@ -123,7 +142,10 @@ pub(super) struct SplatContactShadows {
     sums: wgpu::Buffer,
     params: wgpu::Buffer,
     cull_params: wgpu::Buffer,
-    /// The splats the run's maps see, and how many.
+    /// The darkening worked out so far; copied to
+    /// `GpuSplats::contact_shade` once all clusters are done.
+    shade: wgpu::Buffer,
+    /// The splats the cluster's maps see, and how many.
     candidates: wgpu::Buffer,
     candidate_count: wgpu::Buffer,
     /// Indirect draw (bytes 0–15) and dispatch (16–27) arguments.
@@ -201,6 +223,11 @@ impl SplatRenderer {
                     "splat contact shadow sums",
                     u64::from(*capacity) * 8,
                 ),
+                shade: super::storage_buffer(
+                    device,
+                    "splat contact shadow work",
+                    contact_shade.size(),
+                ),
                 params: buffer(
                     "splat contact shadow params",
                     size_of::<ContactShadowParams>() as u64,
@@ -249,14 +276,16 @@ impl SplatRenderer {
             texels: [0.0; MAX_BATCH],
             up: [0.0; 4],
             pool: [0.0; 4],
+            clusters: bytemuck::Zeroable::zeroed(),
+            cluster: [0; 4],
             place,
             lattice,
         }
     }
 
-    /// Records listing the splats that any of `views` (a run's maps, at
+    /// Records listing the splats that any of `views` (a cluster's maps, at
     /// most 64) sees: only those are drawn into the maps and shaded. Run it
-    /// at the start of a run, before its first batch.
+    /// before the cluster's first batch.
     pub(crate) fn cull_contact_shadows(
         &self,
         device: &wgpu::Device,
@@ -460,6 +489,9 @@ impl SplatRenderer {
         params.counts[1] = batch.first as u32 | (batch.last as u32) << 1;
         params.up = batch.up.extend(0.0).to_array();
         params.pool = [batch.cell, 0.0, 0.0, 0.0];
+        params.clusters = batch.clusters;
+        let (cluster, clusters) = batch.cluster;
+        params.cluster = [cluster as u32, clusters as u32, 0, 0];
         for (j, view) in batch.views.iter().take(MAX_BATCH).enumerate() {
             params.matrices[j] = view.matrix().to_cols_array_2d();
             params.dirs[j] = view.dir.extend(1.0 / view.far).to_array();
@@ -468,13 +500,13 @@ impl SplatRenderer {
         self.make_contact_shadow_buffers(device, splats);
         let buffers = splats.contact_shadows.as_ref().expect("made above");
         queue.write_buffer(&buffers.params, 0, bytemuck::bytes_of(&params));
-        if batch.last {
-            // Splats no longer listed get no shadow; the listed ones are
+        if batch.first && cluster == 0 {
+            // Splats that no cluster lists get no shadow; the listed ones are
             // ORed in below.
-            encoder.clear_buffer(&splats.contact_shade, 0, None);
+            encoder.clear_buffer(&buffers.shade, 0, None);
+        }
+        if batch.last {
             encoder.clear_buffer(&buffers.cells, 0, None);
-            // The splats look different now.
-            splats.projected_for = None;
         }
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("splat contact shadows"),
@@ -528,7 +560,7 @@ impl SplatRenderer {
                     buffer_entry(3, &splats.state),
                     buffer_entry(4, &splats.layers),
                     buffer_entry(5, &buffers.sums),
-                    buffer_entry(6, &splats.contact_shade),
+                    buffer_entry(6, &buffers.shade),
                     buffer_entry(10, &buffers.candidates),
                     buffer_entry(11, &buffers.candidate_count),
                     buffer_entry(14, &buffers.cells),
@@ -537,6 +569,13 @@ impl SplatRenderer {
             pass.set_pipeline(&self.contact_shadows.pool);
             pass.set_bind_group(0, &pool_group, &[]);
             pass.dispatch_workgroups_indirect(&buffers.indirect, 16);
+            drop(pass);
+            if cluster + 1 == clusters {
+                let size = buffers.shade.size();
+                encoder.copy_buffer_to_buffer(&buffers.shade, 0, &splats.contact_shade, 0, size);
+                // The splats look different now.
+                splats.projected_for = None;
+            }
         }
     }
 }

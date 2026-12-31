@@ -84,6 +84,23 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
     return lit / 9.0;
 }
 
+// The cluster of casters nearest to `world`, for its size. As in
+// `contact_shadows.wgsl`.
+fn nearest_cluster(world: vec3<f32>) -> u32 {
+    var nearest = 0u;
+    var least = 1e30;
+    for (var i = 0u; i < u32(sky.params.z); i++) {
+        let lo = sky.cluster_lo[i];
+        let outside = max(max(lo.xyz - world, world - sky.cluster_hi[i].xyz), vec3<f32>(0.0));
+        let distance = length(outside) / lo.w;
+        if distance < least {
+            least = distance;
+            nearest = i;
+        }
+    }
+    return nearest;
+}
+
 // How the sky's light reaches `world` past the meshes and splats around it
 // (contact shadows, or another pass's own maps), for a surface facing `n`: xyz is
 // the bent normal, where the open sky is centered as diffuse lighting sees
@@ -99,7 +116,8 @@ fn sky_visibility(world: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     var total = 0.0;
     var blocked = 0.0;
     var blocked_dir = vec3<f32>(0.0);
-    for (var k = 0u; k < count; k++) {
+    let first = nearest_cluster(world) * count;
+    for (var k = first; k < first + count; k++) {
         let d = sky.dirs[k].xyz;
         let texel = sky.dirs[k].w;
         let w = dot(n, d);

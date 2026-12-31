@@ -725,12 +725,13 @@ fn contact_shadows_lines(form: &mut Form, settings: &mut LightingSettings) {
         form.slider(
             "Reach",
             (&mut settings.contact_reach, d.contact_reach),
-            0.5..=20.0,
+            0.0..=20.0,
         )
         .unit("×")
         .hint(
-            "How far away things still block the sky, in sizes of what casts the shadows (the \
-             meshes and added splat layers, all together).",
+            "How far away other things still shade the meshes and added splat layers and the \
+             ground around them, in sizes of what they shade. Those that stand apart go by their \
+             own size.",
         );
     })
     .enabled(on);

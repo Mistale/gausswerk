@@ -54,7 +54,7 @@ pub(crate) fn to_render(settings: &LightingSettings, up: UpAxis) -> Lighting {
             reach: settings.contact_reach,
         }),
         // The app sets them from the document (`AddedSplats`, `ShadowRegion`).
-        added_splats: None,
+        added_splats: Vec::new(),
         splat_shadow_region: None,
         unlit: false,
     }
@@ -139,20 +139,21 @@ pub(crate) struct AddedSplats {
 }
 
 impl AddedSplats {
-    /// The world box around the layers of `doc` that are drawn as `layers`
-    /// say and cast contact shadows as added ones. `None` if there are none.
+    /// The world box around each of the layers of `doc` that are drawn as
+    /// `layers` say and cast contact shadows as added ones; none while those are off.
     pub(crate) fn get(
         &mut self,
         doc: &gw_core::Document,
         layers: &[LayerParams],
-    ) -> Option<(Vec3, Vec3)> {
+        settings: &LightingSettings,
+    ) -> Vec<(Vec3, Vec3)> {
         let casts =
             |l: &LayerParams| l.visible && l.contact_shadows.casts && !l.contact_shadows.captured;
         let added: Vec<usize> = (0..layers.len())
             .filter(|&i| casts(&layers[i]) && !doc.layers()[i].is_mesh())
             .collect();
-        if added.is_empty() {
-            return None;
+        if added.is_empty() || !settings.contact_shadows {
+            return Vec::new();
         }
         let key = (doc.id(), doc.revision(), added);
         if self.key.as_ref() != Some(&key) {
@@ -162,7 +163,7 @@ impl AddedSplats {
         self.boxes
             .iter()
             .map(|&(layer, (lo, hi))| transformed_box(layers[layer].model, lo, hi))
-            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+            .collect()
     }
 }
 

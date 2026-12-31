@@ -15,7 +15,9 @@ what's ready for a contributor, needs a device to try it on, or was asked for by
 
 ### Contact shadows
 
-- Map clusters for casters far apart: meshes, and splat layers that aren't part of the capture.
+- A small mesh on a big mesh ground shares the ground's maps, and is as coarse as those: maps of its own
+  within them, picked by size.
+- Only work out the clusters again that a change can reach: all are now, a second or so with four.
 - A high-quality stills mode.
 
 ### Relighting

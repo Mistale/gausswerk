@@ -524,9 +524,7 @@ impl GausswerkApp {
             .shadow_region
             .get(doc, || framing::scene_sphere(doc, None));
         let settings = self.lighting().clone();
-        let added_splats = (settings.contact_shadows)
-            .then(|| self.environment.added_splats.get(doc, &layers))
-            .flatten();
+        let added_splats = (self.environment.added_splats).get(doc, &layers, &settings);
         let environment = self.scene_environment().cloned();
         let relight = lighting::relight(
             &settings,
@@ -644,9 +642,7 @@ impl GausswerkApp {
             .shadow_region
             .get(doc, || framing::scene_sphere(doc, None));
         let settings = self.lighting().clone();
-        let added_splats = (settings.contact_shadows)
-            .then(|| self.environment.added_splats.get(doc, &frame.layers))
-            .flatten();
+        let added_splats = (self.environment.added_splats).get(doc, &frame.layers, &settings);
         let environment = self.scene_environment().cloned();
         frame.relight = lighting::relight(
             &settings,

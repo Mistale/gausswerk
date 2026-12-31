@@ -9,8 +9,9 @@ use bytemuck::Zeroable;
 use glam::Vec3;
 use gw_core::mesh::Id;
 
+use super::clusters::CasterBox;
 use super::contact_shadows::{
-    MAX_DIRECTIONS, SkyUniform, depth_pass, merge_group, merge_pipeline, sky_views,
+    Cluster, MAX_DIRECTIONS, SkyUniform, depth_pass, merge_group, merge_pipeline, sky_views,
 };
 use super::shading::DrawList;
 use super::shadows::{CasterPipelines, draw_casters};
@@ -170,8 +171,13 @@ impl SceneRenderer {
             Some(_) => input.lighting.contact_shadows.unwrap_or_default().reach,
             None => 0.0,
         };
-        let sky = sky_views(lo, hi, up, 0.0, reach, input.directions, input.size);
-        let views: Vec<LightView> = sky
+        let casters_box = CasterBox { lo, hi };
+        let reach = casters_box.size() * reach;
+        let sky = Cluster {
+            casters: casters_box,
+            views: sky_views(&casters_box, up, reach, input.directions, input.size),
+        };
+        let views: Vec<LightView> = (sky.views)
             .iter()
             .map(|v| LightView {
                 view: v.view,
@@ -192,7 +198,7 @@ impl SceneRenderer {
             draws: &draws,
         };
         let maps = self.draw_maps(device, queue, &maps, &casters, splats);
-        SkyMaps::new(device, &SkyUniform::new(&sky, up), maps)
+        SkyMaps::new(device, &SkyUniform::new(&[sky], up), maps)
     }
 
     /// Makes the pipelines if they aren't there, and lists the splats the

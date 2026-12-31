@@ -42,7 +42,8 @@ pub struct LightingSettings {
     pub contact_shadows: bool,
     /// How dark contact shadows get (0–1).
     pub contact_strength: f32,
-    /// How far away things still block the sky, in mesh sizes.
+    /// How far around the meshes and added splat layers things still block
+    /// their sky, in their sizes (those that stand apart each count alone).
     pub contact_reach: f32,
     /// Relight the splats of relit layers with the environment and sun.
     pub relight: bool,
