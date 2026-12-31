@@ -45,6 +45,75 @@ fn right_drag_flies_with_wasd() {
     );
 }
 
+/// A key pressed while flying is the camera's until it's let go: held on
+/// after the right button, its repeats run no shortcut.
+#[test]
+fn keys_held_past_a_flight_run_no_shortcuts() {
+    let mut harness = or_skip!(harness());
+    let center = harness.state().viewport.rect.center();
+    let right_button = |pressed| Event::PointerButton {
+        pos: center,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let key_event = |key, pressed, modifiers| Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers,
+    };
+    // Something selected, which holding D would edit the axes of.
+    key(&mut harness, Key::A, Modifiers::COMMAND);
+    assert!(selected(&harness) > 0);
+    harness.event(Event::PointerMoved(center));
+    harness.step();
+    let tool = harness.state_mut().active_tool_name();
+    assert_ne!(tool.as_deref(), Some("Move"));
+
+    for (held, modifiers) in [
+        (Key::W, Modifiers::NONE),
+        (Key::W, Modifiers::COMMAND),
+        (Key::D, Modifiers::NONE),
+        (Key::Space, Modifiers::COMMAND),
+    ] {
+        // Pressed in a frame of its own, or in the one the button is let go in.
+        for last_moment in [false, true] {
+            harness.event(right_button(true));
+            harness.step();
+            harness.event(key_event(held, true, modifiers));
+            if !last_moment {
+                harness.step();
+            }
+            harness.event(right_button(false));
+            harness.step();
+            for _ in 0..3 {
+                harness.event(key_event(held, true, modifiers));
+                harness.step();
+                let app = harness.state_mut();
+                assert_eq!(app.active_tool_name(), tool, "{held:?} {modifiers:?}");
+                assert!(app.session.document().is_some(), "closed the scene");
+                assert!(!app.axes.editing && !app.panels_hidden);
+            }
+            harness.event(key_event(held, false, modifiers));
+            harness.step();
+        }
+    }
+
+    // Pressed anew, they do what they're bound to.
+    harness.event(key_event(Key::D, true, Modifiers::NONE));
+    harness.step();
+    assert!(harness.state().axes.editing);
+    harness.event(key_event(Key::D, false, Modifiers::NONE));
+    harness.step();
+    key(&mut harness, Key::W, Modifiers::NONE);
+    assert_eq!(
+        harness.state_mut().active_tool_name().as_deref(),
+        Some("Move")
+    );
+}
+
 #[test]
 fn tab_while_right_dragging_walks_on_the_floor() {
     // A 10 × 10 floor in the y = 0 plane; the scene is −Y up (the default).

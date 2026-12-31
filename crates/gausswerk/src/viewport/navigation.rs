@@ -4,6 +4,7 @@
 use eframe::egui;
 use gw_render::OrbitCamera;
 
+use super::held_keys::HeldKeys;
 use super::scrolling::{Scroll, ScrollWith};
 use crate::walk::{Walk, WalkInput};
 
@@ -113,6 +114,7 @@ pub(super) const GRID_REACH: f32 = 6.0;
 pub(crate) struct Navigation {
     pub settings: NavigationSettings,
     pub scroll: Scroll,
+    pub held_keys: HeldKeys,
     /// `None` without a window (in tests), and where Windows doesn't let it.
     #[cfg(windows)]
     pub trackpad: Option<crate::trackpad::Trackpad>,

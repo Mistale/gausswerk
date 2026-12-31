@@ -45,6 +45,24 @@ pub(super) fn close_shortcut() -> Option<egui::KeyboardShortcut> {
 }
 
 impl GausswerkApp {
+    /// The app's own keys that mean something else while flying: S and W move
+    /// the camera, Space jumps, and Ctrl slows it down.
+    fn keys_flying_takes(&mut self, ctx: &egui::Context) {
+        let pressed = |s| ctx.input_mut(|i| i.consume_shortcut(&s));
+        // `consume_shortcut` ignores extra Shift: the Shift variant first.
+        if pressed(SAVE_PROJECT_AS) {
+            self.save_project(ctx, true);
+        } else if pressed(SAVE_PROJECT) {
+            self.save_project(ctx, false);
+        }
+        if pressed(HIDE_PANELS) {
+            self.toggle_panels(ctx);
+        }
+        if close_shortcut().is_some_and(pressed) {
+            self.close_scene();
+        }
+    }
+
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input() {
             return;
@@ -72,10 +90,8 @@ impl GausswerkApp {
         } else if pressed(UNDO) {
             self.undo();
         }
-        if pressed(SAVE_PROJECT_AS) {
-            self.save_project(ctx, true);
-        } else if pressed(SAVE_PROJECT) {
-            self.save_project(ctx, false);
+        if !flying {
+            self.keys_flying_takes(ctx);
         }
         if pressed(CONTROLS) {
             self.windows.controls ^= true;
@@ -83,18 +99,11 @@ impl GausswerkApp {
         if pressed(PREFERENCES) {
             self.windows.preferences ^= true;
         }
-        if pressed(HIDE_PANELS) {
-            self.toggle_panels(ctx);
-        }
         if pressed(command_panel::REPEAT) {
             self.repeat_command();
         }
         if pressed(OPEN) {
             self.loader.open_dialog(ctx, LoadMode::Open);
-        }
-        // Not while flying, where W moves the camera.
-        if !flying && close_shortcut().is_some_and(pressed) {
-            self.close_scene();
         }
         // The folded commands rail's flyout, shown, takes Escape, to close.
         if !rail::flyout_shown(ctx) && pressed(S::new(M::NONE, Key::Escape)) {

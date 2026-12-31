@@ -231,6 +231,8 @@ pub(crate) struct Walk {
     pub navigating: bool,
     /// Tab was pressed while navigating (taken out of egui's input first).
     pub tab_pressed: bool,
+    /// Tab went down while navigating and wasn't let go since.
+    tab_held: bool,
     /// The collision grid walked on.
     collision: Option<Collision>,
     /// A newer one (after an edit or rescaling), used once it has the tiles
@@ -506,23 +508,62 @@ pub(crate) fn guess_units_per_meter(doc: &Document) -> f32 {
 
 /// Takes Tab presses out of egui's input while right-dragging in the
 /// viewport, so they toggle walking instead of moving keyboard focus (egui
-/// handles focus before the app sees the input).
+/// handles focus before the app sees the input). Until it's let go, that is,
+/// also past the drag's end.
 pub(crate) fn intercept_tab(walk: &mut Walk, raw: &mut egui::RawInput) {
-    if !walk.navigating {
-        return;
-    }
-    raw.events.retain(|event| match event {
+    raw.events.retain(|event| match *event {
         egui::Event::Key {
             key: egui::Key::Tab,
             pressed,
-            repeat,
             ..
-        } => {
-            if *pressed && !*repeat {
-                walk.tab_pressed = true;
-            }
+        } if walk.navigating || walk.tab_held => {
+            // The event's `repeat` is false for repeats too: egui sets it later.
+            walk.tab_pressed |= pressed && !walk.tab_held;
+            walk.tab_held = pressed;
             false
+        }
+        // Its release won't come.
+        egui::Event::WindowFocused(false) => {
+            walk.tab_held = false;
+            true
         }
         _ => true,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether a Tab event toggles walking, and whether egui still gets it.
+    fn tab(walk: &mut Walk, pressed: bool) -> (bool, bool) {
+        let mut raw = egui::RawInput::default();
+        raw.events.push(egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        intercept_tab(walk, &mut raw);
+        (
+            std::mem::take(&mut walk.tab_pressed),
+            !raw.events.is_empty(),
+        )
+    }
+
+    #[test]
+    fn holding_tab_toggles_walking_once() {
+        let mut walk = Walk {
+            navigating: true,
+            ..Walk::default()
+        };
+        assert_eq!(tab(&mut walk, true), (true, false));
+        assert_eq!(tab(&mut walk, true), (false, false), "a repeat");
+        // The right button is let go first: Tab doesn't move the focus.
+        walk.navigating = false;
+        assert_eq!(tab(&mut walk, true), (false, false));
+        assert_eq!(tab(&mut walk, false), (false, false));
+        assert_eq!(tab(&mut walk, true), (false, true), "pressed anew");
+    }
 }

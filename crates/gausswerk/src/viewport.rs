@@ -15,6 +15,7 @@ use gw_render::{
 
 use crate::app::SceneSplats;
 
+mod held_keys;
 mod navigation;
 mod scrolling;
 use self::navigation::GRID_REACH;

@@ -37,6 +37,7 @@ impl GausswerkApp {
             self.session.shared.transform_settings.edit_axes = false;
         }
         let hold_d = !ctx.egui_wants_keyboard_input()
+            && !self.navigation.held_keys.contains(egui::Key::D)
             && ctx.input(|i| {
                 i.key_down(egui::Key::D) && i.modifiers.is_none() && !i.pointer.secondary_down()
             });

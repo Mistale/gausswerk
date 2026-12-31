@@ -37,6 +37,11 @@ only.
 
 ### Fixed
 
+- **Keys still held when you stop flying or walking do nothing more**: letting go of the right button before
+  W picked Move, and with Ctrl held closed the scene. Ctrl with S or Space no longer saves or hides the
+  panels in mid-flight, and holding Tab switches between flying and walking once.
+- On the web, Ctrl+W while flying closes the browser's tab, which a page can't prevent: the browser now
+  asks first, also with nothing to save.
 - What a sandboxed tool's stroke hit no longer flickers as the stroke ends.
 - **Fill Holes' patch is lit as the surface around it**: its layer gets the light settings of the one it
   fills (Relit, captured light, light baked in and contact shadows).

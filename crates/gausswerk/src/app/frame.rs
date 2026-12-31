@@ -99,6 +99,7 @@ impl GausswerkApp {
     /// on the GPU when the frame is drawn, and before any widget, so that a
     /// key acts once.
     pub(super) fn app_keys(&mut self, ctx: &egui::Context) {
+        ctx.input_mut(|i| self.navigation.held_keys.withhold(i));
         if self.keys_free() {
             self.handle_shortcuts(ctx);
         }
@@ -217,8 +218,11 @@ impl GausswerkApp {
         }
         // After everything that edits.
         #[cfg(target_arch = "wasm32")]
-        crate::leaving::would_lose(
-            self.session.has_unsaved_changes() || !self.loader.saves().is_empty(),
+        crate::leaving::ask_first(
+            self.session.has_unsaved_changes()
+                || !self.loader.saves().is_empty()
+                || self.walk.navigating
+                || self.navigation.held_keys.any(),
         );
     }
 
