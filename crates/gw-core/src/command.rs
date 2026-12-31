@@ -1,6 +1,6 @@
 //! The command/undo system. Every edit is made into [`Command`]s, which keep
 //! what undo needs, so every tool and plugin gets undo and redo for free.
-//! Plugins ask for edits as data ([`Edit`](crate::Edit)), which
+//! Plugins ask for edits as data ([`Edit`]), which
 //! [`History::apply`] makes into commands.
 
 use crate::{Batch, Document, Edit, EditError, Named};
