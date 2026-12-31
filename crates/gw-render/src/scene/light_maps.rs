@@ -11,7 +11,8 @@ use gw_core::mesh::Id;
 
 use super::clusters::CasterBox;
 use super::contact_shadows::{
-    Cluster, MAX_DIRECTIONS, SkyUniform, depth_pass, merge_group, merge_pipeline, sky_views,
+    Cluster, MAX_DIRECTIONS, SkyUniform, depth_pass, hemisphere_direction, merge_group,
+    merge_pipeline, sky_views,
 };
 use super::shading::DrawList;
 use super::shadows::{CasterPipelines, draw_casters};
@@ -173,9 +174,10 @@ impl SceneRenderer {
         };
         let casters_box = CasterBox { lo, hi };
         let reach = casters_box.size() * reach;
+        let dirs = (0..input.directions).map(|k| hemisphere_direction(k, input.directions, up));
         let sky = Cluster {
             casters: casters_box,
-            views: sky_views(&casters_box, up, reach, input.directions, input.size),
+            views: sky_views(&casters_box, up, reach, dirs, input.size),
         };
         let views: Vec<LightView> = (sky.views)
             .iter()

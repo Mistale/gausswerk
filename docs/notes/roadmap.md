@@ -15,9 +15,12 @@ what's ready for a contributor, needs a device to try it on, or was asked for by
 
 ### Contact shadows
 
+- Light bounced between surfaces: a floor under a roof gets nearly black at full strength, as only light
+  straight from the sky counts there. Walls and splats have some (light from below the horizon).
 - A small mesh on a big mesh ground shares the ground's maps, and is as coarse as those: maps of its own
   within them, picked by size.
-- Only work out the clusters again that a change can reach: all are now, a second or so with four.
+- Only work out the clusters again that a change can reach: all are now, a second or so with four, and
+  four until meshes are refined.
 - A high-quality stills mode.
 
 ### Relighting

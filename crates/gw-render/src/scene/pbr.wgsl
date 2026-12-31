@@ -101,64 +101,85 @@ fn nearest_cluster(world: vec3<f32>) -> u32 {
     return nearest;
 }
 
-// How the sky's light reaches `world` past the meshes and splats around it
-// (contact shadows, or another pass's own maps), for a surface facing `n`: xyz is
-// the bent normal, where the open sky is centered as diffuse lighting sees
-// it, and w the share of the cosine-weighted light that gets through; (n, 1)
-// where nothing is in the way. Light from below the horizon counts as
-// unblocked: the environment's lower half stands in for light bounced off
-// the ground.
-fn sky_visibility(world: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
+// Whether the sky is open past `world`, a surface facing `n`, in direction
+// `k` of cluster `cluster` in set `subset` (0–1).
+fn sky_lookup(world: vec3<f32>, n: vec3<f32>, k: u32, cluster: u32, subset: u32) -> f32 {
+    let layer = cluster * u32(sky.params.x) + k;
+    let view = sky.views[subset * u32(sky.params.x * sky.params.z) + layer];
+    let tiles = u32(sky.up.w);
+    let size = f32(textureDimensions(sky_maps).x / tiles);
+    // The map's NDC are 2 wide: its texels, on its longer side.
+    let texel = 2.0 * inverseSqrt(min(dot(view.x.xyz, view.x.xyz), dot(view.y.xyz, view.y.xyz))) / size;
+    // Offsetting along the normal and towards the sky keeps surfaces from
+    // shadowing themselves.
+    let p = vec4<f32>(world + (n + view.dir.xyz) * texel * 1.5, 1.0);
+    let uv = vec2<f32>(dot(view.x, p) * 0.5 + 0.5, 0.5 - dot(view.y, p) * 0.5);
+    let z = (view.dir.w - dot(view.dir.xyz, p.xyz)) / sky.cluster_hi[cluster].w;
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || z < 0.0 || z > 1.0 {
+        return 1.0;
+    }
+    // Filtering stays within the set's tile.
+    let edge = vec2<f32>(0.5 / size);
+    let tile = vec2<f32>(f32(subset % tiles), f32(subset / tiles));
+    let at = (tile + clamp(uv, edge, 1.0 - edge)) / f32(tiles);
+    return textureSampleCompareLevel(sky_maps, shadow_sampler, at, layer, z);
+}
+
+// What meshes and splats around `world` take of the sky's light on a surface
+// facing `n` (contact shadows, or another pass's own maps), as set `subset` of
+// the directions sees it: w is the share of the cosine-weighted light, xyz the
+// sum of its directions, weighted alike. Averages of several are as good.
+fn sky_blocked(world: vec3<f32>, n: vec3<f32>, subset: u32) -> vec4<f32> {
     let count = u32(sky.params.x);
     if count == 0u || sky.params.y == 0.0 {
-        return vec4<f32>(n, 1.0);
+        return vec4<f32>(0.0);
     }
+    let cluster = nearest_cluster(world);
+    let first = subset * u32(sky.params.x * sky.params.z) + cluster * count;
     var total = 0.0;
-    var blocked = 0.0;
-    var blocked_dir = vec3<f32>(0.0);
-    let first = nearest_cluster(world) * count;
-    for (var k = first; k < first + count; k++) {
-        let d = sky.dirs[k].xyz;
-        let texel = sky.dirs[k].w;
+    var blocked = vec4<f32>(0.0);
+    for (var k = 0u; k < count; k++) {
+        let d = sky.views[first + k].dir.xyz;
         let w = dot(n, d);
         if w <= 0.0 {
             continue;
         }
-        // Offsetting along the normal and towards the sky keeps surfaces
-        // from shadowing themselves.
-        let p = sky.matrices[k] * vec4<f32>(world + (n + d) * texel * 1.5, 1.0);
-        let uv = vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
-        var v = 1.0;
-        if all(uv >= vec2<f32>(0.0)) && all(uv <= vec2<f32>(1.0)) && p.z >= 0.0 && p.z <= 1.0 {
-            v = textureSampleCompareLevel(sky_maps, shadow_sampler, uv, k, p.z);
-        }
         total += w;
-        blocked += w * (1.0 - v);
-        blocked_dir += w * (1.0 - v) * d;
-    }
-    if total <= 0.0 {
-        return vec4<f32>(n, 1.0);
+        blocked += w * (1.0 - sky_lookup(world, n, k, cluster, subset)) * vec4<f32>(d, 1.0);
     }
     // Of the cosine-weighted light a surface gets, (1 + n·up) / 2 comes
     // from above the horizon, which the directions share evenly.
-    let share = 0.5 * (1.0 + dot(n, sky.up.xyz)) / total;
-    let visible = 1.0 - share * blocked;
+    return blocked * 0.5 * (1.0 + dot(n, sky.up.xyz)) / max(total, 1e-4);
+}
+
+// How the sky's light reaches a surface facing `n` past what `blocked`
+// (`sky_blocked`) takes: xyz is the bent normal, where the open sky is
+// centered as diffuse lighting sees it, and w the share of the light that gets
+// through; (n, 1) where nothing is in the way. Light from below the horizon
+// counts as unblocked: the environment's lower half stands in for light
+// bounced off the ground.
+fn sky_visibility(n: vec3<f32>, blocked: vec4<f32>) -> vec4<f32> {
     // The cosine-weighted mean direction of the whole hemisphere is n (the
     // integral of cos θ · ω over it is 2π/3 · n), less what the blocked
-    // directions take away (each stands for π · share of it).
-    var bent = 2.0 / 3.0 * n - share * blocked_dir;
+    // directions take away (each stands for π · its share).
+    var bent = 2.0 / 3.0 * n - blocked.xyz;
     if dot(bent, bent) < 1e-8 {
         bent = n;
     }
     let strength = sky.params.y;
-    return vec4<f32>(normalize(mix(n, normalize(bent), strength)), mix(1.0, visible, strength));
+    return vec4<f32>(normalize(mix(n, normalize(bent), strength)), 1.0 - strength * blocked.w);
 }
 
 // `sky_visibility` for a surface with geometric normal `geometric` that is
 // shaded with `shading` (normal-mapped): the bend carries over to the
 // shading normal, so normal maps still show where the sky is blocked.
 fn sky_occlusion(world: vec3<f32>, geometric: vec3<f32>, shading: vec3<f32>) -> vec4<f32> {
-    let sky = sky_visibility(world, geometric);
+    return sky_past(sky_blocked(world, geometric, 0u), geometric, shading);
+}
+
+// The same, with what's blocked worked out already.
+fn sky_past(blocked: vec4<f32>, geometric: vec3<f32>, shading: vec3<f32>) -> vec4<f32> {
+    let sky = sky_visibility(geometric, blocked);
     var n = shading + sky.xyz - geometric;
     if dot(n, n) < 1e-8 {
         n = sky.xyz;

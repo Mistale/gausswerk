@@ -520,6 +520,42 @@ fn reach_limits_what_shades() {
     assert!(shades.windows(2).all(|w| w[1] >= w[0] - 0.5), "{shades:?}");
 }
 
+#[test]
+fn floors_under_a_roof_are_shaded_evenly() {
+    // A mesh porch: a floor that sees the sky only low between a roof and a
+    // fence of slats. Few of the sky's directions get in, and none of them may
+    // draw the slats' outline on the floor.
+    let floor_mesh = floor(-5.0, 5.0, -13.0, -3.0, -2.0);
+    let roof = floor(-5.0, 5.0, -13.0, -3.0, 1.0);
+    let slats: Vec<MeshScene> = (0..13)
+        .map(|i| -4.8 + i as f32 * 0.8)
+        .map(|x| quad(x, x + 0.4, -2.0, -0.5, -13.0, Material::default()))
+        .collect();
+    let mut scenes = vec![&floor_mesh, &roof];
+    scenes.extend(&slats);
+    let Some(on) = render(&scenes, None, contact_lighting(true), 1.2) else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let off = render(&scenes, None, contact_lighting(false), 1.2).unwrap();
+    // The share of light left, on the floor inside its edges.
+    let left = |x, y| luma(pixel(&on, x, y)) / luma(pixel(&off, x, y));
+    let (mut rough, mut mean, mut count) = (0.0, 0.0, 0.0);
+    for y in 42..50 {
+        for x in 18..46 {
+            // What it's off by from halfway between those three pixels away.
+            rough += (left(x, y) - 0.5 * (left(x - 3, y) + left(x + 3, y))).abs();
+            mean += left(x, y);
+            count += 1.0;
+        }
+    }
+    let (rough, mean) = (rough / count, mean / count);
+    eprintln!("light left {mean}, uneven by {rough}");
+    assert!(mean < 0.8, "the roof shades the floor: {mean}");
+    // 0.007; with one set of directions 0.010.
+    assert!(rough < 0.0085, "{rough}");
+}
+
 /// Times contact shadow frames on a big scene: a porch-sized box on a
 /// 1 km square of ground splats (`GAUSSWERK_TEST_SPLATS_N`, default 4M).
 /// `cargo test --release -p gw-render -- --ignored --nocapture contact_shadow_timing`
@@ -732,10 +768,7 @@ fn contact_shadows_wait_for_a_drag_to_stop() {
         geometry: Default::default(),
     };
     let splat_frame = splat_frame(proj, &TestLayers::default(), 0, true);
-    let (directions, batch) = (
-        crate::scene::contact_shadows::DIRECTIONS,
-        crate::splat::contact_shadows::MAX_BATCH,
-    );
+    let batch = crate::splat::contact_shadows::MAX_BATCH;
     let step = |scene: &mut SceneRenderer, frame: &SceneFrame| {
         let mut encoder = device.create_command_encoder(&Default::default());
         let busy =
@@ -759,6 +792,7 @@ fn contact_shadows_wait_for_a_drag_to_stop() {
     while step(&mut scene, &frame) {
         frames += 1;
     }
+    let directions = scene.contact_shadows.total();
     assert_eq!(frames, directions.div_ceil(batch));
     assert_eq!(scene.contact_shadows.done, directions);
 }

@@ -139,11 +139,24 @@ fn surface_cut(in: VsOut, front: bool, cut: bool) -> Surfaced {
     s.occlusion = material_occlusion(occlusion_tex_value);
     s.sky = vec4<f32>(n, 1.0);
     if draw.params.y != 0.0 {
-        s.sky = sky_occlusion(in.world, geometric_n, n);
+        // Each pixel of a quad takes a set of the sky's directions.
+        let pixel = vec2<u32>(in.clip.xy) & vec2<u32>(1u);
+        let subset = (pixel.x + 2u * pixel.y) % max(u32(sky.params.w), 1u);
+        let blocked = quad_average(sky_blocked(in.world, geometric_n, subset), pixel);
+        s.sky = sky_past(blocked, geometric_n, n);
     }
     s.emissive = draw.color * material.emissive.rgb * emissive_value;
     s.unlit = material.emissive.w != 0.0 || frame.forward.w != 0.0;
     return Surfaced(s, alpha, geometric_n);
+}
+
+// The mean of `v` over the quad of 2 × 2 pixels that the GPU shades together,
+// from `pixel`, which of them this is: fine derivatives are the differences
+// to the neighbours in it.
+fn quad_average(v: vec4<f32>, pixel: vec2<u32>) -> vec4<f32> {
+    let middle = select(vec2<f32>(-0.5), vec2<f32>(0.5), pixel == vec2<u32>(0u));
+    let row = v + middle.x * dpdxFine(v);
+    return row + middle.y * dpdyFine(row);
 }
 
 fn shade(in: VsOut, front: bool) -> Shaded {

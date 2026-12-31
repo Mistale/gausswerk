@@ -44,17 +44,26 @@ struct Frame {
 // Contact shadows (`scene/contact_shadows.rs`) or another pass's sky maps
 // (`scene/light_maps.rs`): depth maps of what blocks the sky, seen from sky
 // directions, for each cluster of casters that stand together.
+struct SkyView {
+    // The rows of the matrix that takes the world to the map's NDC (xy).
+    x: vec4<f32>,
+    y: vec4<f32>,
+    // xyz: unit direction towards the sky; w: how far that way the map begins.
+    dir: vec4<f32>,
+};
+
 struct Sky {
-    // World to each direction's map: xy in NDC, z the depth (0–1). A
-    // cluster's maps come after the other's.
-    matrices: array<mat4x4<f32>, 256>,
-    // xyz: unit direction towards the sky; w: its map's texel size in world units.
-    dirs: array<vec4<f32>, 256>,
-    // x: directions of each cluster (0 = off), y: strength (0–1), z: clusters.
+    // A cluster's views after the other's, and a set of directions after the
+    // other.
+    views: array<SkyView, 1024>,
+    // x: directions of each cluster in a set (0 = off), y: strength (0–1), z:
+    // clusters, w: sets there are maps of.
     params: vec4<f32>,
-    // xyz: the scene's up axis.
+    // xyz: the scene's up axis; w: rows of tiles in a map: a direction's map in
+    // each set are tiles of one.
     up: vec4<f32>,
-    // The box around each cluster's casters; `lo.w`: its size.
+    // The box around each cluster's casters; `lo.w`: its size, `hi.w`: the
+    // depth range of its maps.
     cluster_lo: array<vec4<f32>, 4>,
     cluster_hi: array<vec4<f32>, 4>,
 };

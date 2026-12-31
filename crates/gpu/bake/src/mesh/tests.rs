@@ -582,8 +582,9 @@ fn baked_splats_lose_the_sky_where_meshes_block_it() {
     let aside = Vec3::new(-5.0, -2.0, -7.0);
     assert!((color(&on, aside) / color(&off, aside) - 1.0).abs() < 0.01);
 
-    // The viewport's contact shadows on the mesh floor agree. Pixel row
-    // 45's center sees the floor at z = -2 / (13.5 / 32 · tan 0.6).
+    // The viewport's contact shadows on the mesh floor agree. They're averaged
+    // over 2 × 2 pixels, here rows 44 and 45. Row r's center sees the floor at
+    // z = -2 / ((r - 31.5) / 32 · tan 0.6).
     let layers = TestLayers {
         environment: Some(white.clone()),
         ..Default::default()
@@ -599,9 +600,12 @@ fn baked_splats_lose_the_sky_where_meshes_block_it() {
     .unwrap();
     let linear = |x| srgb_to_linear(luma(pixel(&shown, x, 45)) / 255.0);
     let ratio = linear(32) / linear(12);
-    let z = -2.0 / (13.5 / 32.0 * 0.6f32.tan());
-    let expected = small_wall_visibility(Vec3::new(0.0, -2.0, z));
-    eprintln!("viewport at z {z}: {ratio:.3}, ray cast {expected:.3}");
+    let rows = [12.5, 13.5].map(|r| {
+        let z = -2.0 / (r / 32.0 * 0.6f32.tan());
+        small_wall_visibility(Vec3::new(0.0, -2.0, z))
+    });
+    let expected = 0.5 * (rows[0] + rows[1]);
+    eprintln!("viewport {ratio:.3}, ray cast {rows:?}: {expected:.3}");
     assert!((ratio - expected).abs() < 0.03, "{ratio} vs {expected}");
 }
 
