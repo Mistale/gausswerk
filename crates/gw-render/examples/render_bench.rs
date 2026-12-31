@@ -562,6 +562,7 @@ fn time_relight_maps(
         selection_color: gw_render::DEFAULT_SELECTION_COLOR,
         depth_range: None,
         geometry: Default::default(),
+        interacting: false,
     };
     let frame = FrameParams {
         view: glam::Mat4::IDENTITY,

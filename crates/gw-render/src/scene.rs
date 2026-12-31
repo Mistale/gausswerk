@@ -215,6 +215,9 @@ pub struct SceneFrame {
     /// out of picks (so a marker at the cursor doesn't pick itself).
     /// See-through ones are drawn by [`SceneRenderer::paint_over`].
     pub geometry: SceneGeometry,
+    /// The user is at it (dragging, navigating): what's worked out over many
+    /// frames, the contact shadows and the splats' sky occlusion, waits.
+    pub interacting: bool,
 }
 
 impl SceneFrame {

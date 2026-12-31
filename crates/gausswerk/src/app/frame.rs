@@ -632,6 +632,7 @@ impl GausswerkApp {
                 selection_color: gw_render::DEFAULT_SELECTION_COLOR,
                 depth_range: None,
                 geometry: Default::default(),
+                interacting: false,
             };
             return (frame, scene);
         };
@@ -670,6 +671,7 @@ impl GausswerkApp {
             selection_color: gw_render::DEFAULT_SELECTION_COLOR,
             depth_range: None,
             geometry: Default::default(),
+            interacting: false,
         };
         frame.mesh_occlusion = scene.is_active();
         (frame, scene)

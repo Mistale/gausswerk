@@ -223,6 +223,7 @@ pub fn render_layers_then(
             .unwrap_or(crate::DEFAULT_SELECTION_COLOR),
         depth_range: layers.depth_range,
         geometry: layers.geometry.clone(),
+        interacting: false,
     };
     let splat_frame = splat_frame(proj, layers, sh_degree, frame.is_active());
     // Contact shadows and sky occlusion take a few frames to work out.

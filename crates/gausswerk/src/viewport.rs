@@ -59,6 +59,33 @@ struct ViewportCallback {
     values: Option<gw_core::ShaderValues>,
 }
 
+impl ViewportCallback {
+    /// Asks for a frame to go on with work that takes many: the next one, or
+    /// while it waits for the user, one now and then to see if it still has to.
+    fn go_on(&self, ctx: &egui::Context) {
+        if self.scene.interacting {
+            ctx.request_repaint_after(PAUSE);
+        } else {
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// How long after the last turn of the wheel the user counts as done with it:
+/// longer than between its notches.
+const PAUSE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Whether the user is at it, if only holding still for a moment: a button,
+/// finger or key is down, or the wheel was just turned.
+fn interacting(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        i.pointer.any_down()
+            || i.any_touches()
+            || !i.keys_down.is_empty()
+            || i.time_since_last_scroll() < PAUSE.as_secs_f32()
+    })
+}
+
 impl CallbackTrait for ViewportCallback {
     fn prepare(
         &self,
@@ -91,7 +118,7 @@ impl CallbackTrait for ViewportCallback {
                 &self.frame,
             );
             if busy {
-                ctx.request_repaint();
+                self.go_on(ctx);
             }
             scene.update_sun_shadows(
                 device,
@@ -110,7 +137,7 @@ impl CallbackTrait for ViewportCallback {
                 &self.frame,
             );
             if busy {
-                ctx.request_repaint();
+                self.go_on(ctx);
             }
             scene.prepare(
                 device,
@@ -292,6 +319,7 @@ pub(crate) fn viewport_shape(
         selection_color,
         depth_range: extras.depth_range,
         geometry: extras.geometry,
+        interacting: interacting(ctx),
     };
     let histograms = extras.histograms;
     let values = extras.values;

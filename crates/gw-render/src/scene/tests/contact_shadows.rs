@@ -100,6 +100,7 @@ fn contact_shade(
         selection_color: crate::DEFAULT_SELECTION_COLOR,
         depth_range: None,
         geometry: Default::default(),
+        interacting: false,
     };
     let splat_frame = splat_frame(proj, layers, 0, true);
     loop {
@@ -606,6 +607,7 @@ fn contact_shadow_timing() {
         selection_color: crate::DEFAULT_SELECTION_COLOR,
         depth_range: None,
         geometry: Default::default(),
+        interacting: false,
     };
     let splat_frame = FrameParams {
         view: frame.view,
@@ -766,6 +768,7 @@ fn contact_shadows_wait_for_a_drag_to_stop() {
         selection_color: crate::DEFAULT_SELECTION_COLOR,
         depth_range: None,
         geometry: Default::default(),
+        interacting: false,
     };
     let splat_frame = splat_frame(proj, &TestLayers::default(), 0, true);
     let batch = crate::splat::contact_shadows::MAX_BATCH;
@@ -787,7 +790,14 @@ fn contact_shadows_wait_for_a_drag_to_stop() {
             "frame {k}"
         );
     }
+    // Held still, but not let go of: it waits, and asks to be called again.
+    frame.interacting = true;
+    for _ in 0..5 {
+        assert!(step(&mut scene, &frame));
+        assert_eq!(scene.contact_shadows.done, 0);
+    }
     // Let go: the run goes through.
+    frame.interacting = false;
     let mut frames = 1;
     while step(&mut scene, &frame) {
         frames += 1;

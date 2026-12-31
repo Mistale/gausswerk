@@ -9,7 +9,7 @@
 //! directions open past everything (`sky_light.wgsl`). [`BATCH`] directions
 //! per frame; the result replaces the shown one when a run is done, and any
 //! change to what's drawn starts a new run (none is worked on while it keeps
-//! changing, as in a drag).
+//! changing or the user is at it: [`SceneFrame::interacting`]).
 
 use glam::{Mat4, Vec3};
 use gw_core::mesh::Id;
@@ -111,7 +111,7 @@ impl SceneRenderer {
             casters: casters.key.clone(),
         };
         let changed = self.relight.sky_light.key.as_ref() != Some(&key);
-        let dragged = changed && self.relight.sky_light.moving;
+        let wait = frame.interacting || (changed && self.relight.sky_light.moving);
         self.relight.sky_light.moving = changed;
         if changed {
             self.relight.sky_light.key = Some(key);
@@ -134,8 +134,8 @@ impl SceneRenderer {
         if self.relight.sky_light.done >= DIRECTIONS {
             return false;
         }
-        if dragged {
-            // Changed again next frame, most likely: wait for it to stop.
+        if wait {
+            // Changed again soon, most likely: wait for it to stop.
             return true;
         }
         if self.relight.sky_light.gpu.is_none() {

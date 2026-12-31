@@ -571,6 +571,7 @@ fn seen_from(scene: &ShownScene<'_>, camera: ViewCamera) -> (FrameParams, SceneF
         view: camera.view,
         proj: camera.proj,
         viewport_px,
+        interacting: false,
         ..scene.scene_frame.clone()
     };
     (frame, scene_frame)

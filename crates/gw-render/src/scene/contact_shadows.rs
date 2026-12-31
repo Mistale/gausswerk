@@ -25,7 +25,8 @@
 //! replaces the shown one once all clusters are done (the maps are there
 //! twice), so edits don't make the shadows flicker. For meshes, more [`SETS`]
 //! of directions then refine what's shown. Anything that moves what's drawn starts
-//! over, and while it keeps moving (a drag) none is worked on.
+//! over, and none is worked on while it keeps moving or the user is at it
+//! ([`SceneFrame::interacting`]).
 
 use bytemuck::Zeroable;
 use glam::{Mat4, Vec3};
@@ -299,10 +300,9 @@ pub(super) struct ContactShadowState {
     /// done.
     clusters: Vec<Cluster>,
     pub(super) done: usize,
-    /// The key changed on the last call. If it changes again, something is
-    /// being dragged (a gizmo moving splats, a mesh), which changes it every
-    /// frame: a batch done then would be thrown away by the next frame's
-    /// restart, so none is done until it holds still.
+    /// The key changed on the last call. If it changes again, something keeps
+    /// changing it (a drag, a plugin): a batch done then would be thrown away
+    /// by the next frame's restart, so none is done until it holds still.
     moving: bool,
     shown: Option<Shown>,
 }
@@ -512,13 +512,13 @@ impl SceneRenderer {
                 .map(|(_, gpu)| SplatKey::new(gpu, splat_frame)),
         };
         let changed = self.contact_shadows.key.as_ref() != Some(&key);
-        let dragged = changed && self.contact_shadows.moving;
+        let wait = frame.interacting || (changed && self.contact_shadows.moving);
         self.contact_shadows.moving = changed;
         if changed {
             self.contact_shadows.key = Some(key);
             self.start_contact_shadows(&casters, added, up, settings.reach);
         }
-        if self.contact_shadows.done < self.contact_shadows.total() && !dragged {
+        if self.contact_shadows.done < self.contact_shadows.total() && !wait {
             self.contact_shadow_batch(device, queue, encoder, &casters, &mut splats, splat_frame);
         }
 

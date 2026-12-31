@@ -273,8 +273,27 @@ fn a_layer_added_to_a_capture_shades_it() {
         translation: glam::Vec3::X * -0.5,
         ..doc(&harness).layers()[1].transform
     };
+    // While a button is held, if only still, the shadow stays as it was. The
+    // pointer is away from what's measured, as tools draw at it.
+    let aside = below(&harness, 0.6);
+    let hold = |h: &mut Harness<'_, GausswerkApp>, pressed| {
+        h.event(egui::Event::PointerButton {
+            pos: aside,
+            button: egui::PointerButton::Middle,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    };
+    harness.event(egui::Event::PointerMoved(aside));
+    hold(&mut harness, true);
     let edit = change(gw_core::LayerChange::Transform(moved));
     make_edit(&mut harness, "Move Layer", edit);
+    let held = lumas(&mut harness);
+    assert!(
+        held[0] > captured[0] * 0.97 && held[1] < captured[1] * 0.95,
+        "{held:?} vs {captured:?}"
+    );
+    hold(&mut harness, false);
     let shaded = lumas(&mut harness);
     shot(&mut harness, "added_layer_moved");
     assert!(shaded[0] < captured[0] * 0.95, "{shaded:?} vs {captured:?}");

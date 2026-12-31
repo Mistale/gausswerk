@@ -169,6 +169,7 @@ fn shown_views_draw_the_scene_over_its_background() {
         selection_color: crate::DEFAULT_SELECTION_COLOR,
         depth_range: None,
         geometry: Default::default(),
+        interacting: false,
     };
     let cameras = vec![
         ViewCamera::look_to(Vec3::ZERO, Vec3::X, Vec3::Y, 1.5, 64, 48),
