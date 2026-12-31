@@ -41,6 +41,9 @@ pub(crate) fn run(shell: &Shell) -> Result {
         }
     }
     command.args(["--baseline-rev", &tag]);
+    // cargo-semver-checks builds deep in the target folder, where the app's dependencies have
+    // paths longer than the 259 characters Windows' linker takes.
+    command.env("CARGO_BUILD_BUILD_DIR", shell.root().join("target/semver"));
 
     let mut now = String::new();
     let mut then = String::new();
@@ -54,12 +57,17 @@ pub(crate) fn run(shell: &Shell) -> Result {
 
     println!("Plugin API since {tag}:");
     let mut breaks = false;
+    let mut unbuilt = false;
     let passed = each_line(command, |line| {
         println!("{line}");
         breaks |= line.starts_with("--- failure");
+        unbuilt |= line.starts_with("error: aborting due to failure to build");
     })?;
-    // Breaking changes are reported as failed lints; anything else (a build that fails) is
-    // an error as it is.
+    // It goes on to the other libraries, whose breaking changes may be noted.
+    if unbuilt {
+        return Err("a library didn't build (above), so it wasn't compared".into());
+    }
+    // Breaking changes are reported as failed lints; anything else is an error as it is.
     if !passed && !breaks {
         return Err("cargo-semver-checks failed without a report".into());
     }
