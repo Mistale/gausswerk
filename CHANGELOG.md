@@ -19,6 +19,10 @@ only.
   which no selection has. `PaintPreview::marked` shows what a stroke hits the same way.
 - Sandboxed plugins (contract 0.3.1) mark splats too: `app-control.show-splat-tint` with a `tint-look`,
   and `hit-preview.set-look` for a stroke. Plugins built for 0.3.0 load as before.
+- **Breaking: `gw_core::paint::PaintPreview` has a new field, `look`**: build one with
+  `..PaintPreview::new(paint)`, as its docs say, and it's `None`.
+- **Breaking: `ToolAction` gains `TintSplats`**: only code that matches on `ToolAction` needs a new
+  arm.
 
 ## 0.9.0 (2026-12-30)
 
