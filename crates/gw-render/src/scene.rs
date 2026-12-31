@@ -524,6 +524,11 @@ impl SceneRenderer {
                 pass.set_pipeline(&self.background_pipeline);
                 pass.draw(0..3, 0..1);
             }
+            // Contact shadows take many lookups a pixel: with the depth there
+            // first, only for the surfaces seen.
+            if self.contact_shadows.is_shown() {
+                self.draw_items(&mut pass, draws::solid(opaque), &self.pipelines.depth);
+            }
             self.draw_items(&mut pass, opaque, &self.pipelines.color);
             let draws = &self.draws.bind_group;
             self.highlights

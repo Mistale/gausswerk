@@ -54,7 +54,9 @@ pub(super) struct MeshPipelines {
     pub(super) layout: wgpu::PipelineLayout,
     /// Drawing meshes.
     pub(super) color: HashMap<PipelineKey, wgpu::RenderPipeline>,
-    /// Writing the depth of see-through meshes, by their pipelines' keys.
+    /// Writing meshes' depth alone, by their pipelines' keys: see-through
+    /// ones' after their colors, opaque ones' before (not alpha-masked ones',
+    /// whose depth takes their texture).
     pub(super) depth: HashMap<PipelineKey, wgpu::RenderPipeline>,
 }
 
@@ -108,14 +110,14 @@ impl MeshPipelines {
             let pipeline = self.create(device, key, false);
             self.color.insert(key, pipeline);
         }
-        if key.blend && !self.depth.contains_key(&key) {
+        if !key.masked && !self.depth.contains_key(&key) {
             let pipeline = self.create(device, key, true);
             self.depth.insert(key, pipeline);
         }
     }
 
-    /// A pipeline drawing meshes, or with `depth_only` writing (see-through)
-    /// meshes' depth and nothing else.
+    /// A pipeline drawing meshes, or with `depth_only` writing their depth and
+    /// nothing else.
     fn create(
         &self,
         device: &wgpu::Device,
@@ -146,7 +148,12 @@ impl MeshPipelines {
                 format: DEPTH_FORMAT,
                 // Blended surfaces don't hide what's behind them.
                 depth_write_enabled: Some(!key.blend || depth_only),
-                depth_compare: Some(wgpu::CompareFunction::Greater),
+                // Opaque meshes' own depth may be there already.
+                depth_compare: Some(if key.blend || key.masked || depth_only {
+                    wgpu::CompareFunction::Greater
+                } else {
+                    wgpu::CompareFunction::GreaterEqual
+                }),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -266,6 +273,11 @@ pub(super) fn draw_buffer(
         }],
     });
     (buffer, bind_group)
+}
+
+/// The items of `opaque` that aren't alpha-masked: masked ones are last.
+pub(super) fn solid(opaque: &[Item]) -> &[Item] {
+    &opaque[..opaque.partition_point(|i| !i.key.masked)]
 }
 
 impl SceneRenderer {

@@ -139,7 +139,7 @@ impl SceneRenderer {
             env_sampler: &self.environment.sampler,
             shadow_view: &self.shadow.none,
             shadow_sampler: &self.shadow.sampler,
-            sky_uniform: &sky.uniform,
+            sky_buffer: &sky.uniform,
             sky_maps: &sky.maps,
         }
         .bind_group(device, &self.frame.layout)

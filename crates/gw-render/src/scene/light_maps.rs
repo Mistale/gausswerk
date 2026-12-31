@@ -11,8 +11,8 @@ use gw_core::mesh::Id;
 
 use super::clusters::CasterBox;
 use super::contact_shadows::{
-    Cluster, MAX_DIRECTIONS, SkyUniform, depth_pass, hemisphere_direction, merge_group,
-    merge_pipeline, sky_views,
+    Cluster, GpuSky, MAX_DIRECTIONS, depth_pass, hemisphere_direction, merge_group, merge_pipeline,
+    sky_views,
 };
 use super::shading::DrawList;
 use super::shadows::{CasterPipelines, draw_casters};
@@ -90,16 +90,16 @@ impl SkyMaps {
     /// Nothing blocks the sky.
     pub fn open(device: &wgpu::Device) -> Self {
         let maps = depth_texture(device, "open sky", 1, 1, MAP_FORMAT);
-        Self::new(device, &SkyUniform::zeroed(), array_view(&maps))
+        Self::new(device, &GpuSky::zeroed(), array_view(&maps))
     }
 
-    fn new(device: &wgpu::Device, uniform: &SkyUniform, maps: wgpu::TextureView) -> Self {
+    fn new(device: &wgpu::Device, uniform: &GpuSky, maps: wgpu::TextureView) -> Self {
         let uniform = wgpu::util::DeviceExt::create_buffer_init(
             device,
             &wgpu::util::BufferInitDescriptor {
                 label: Some("sky maps"),
                 contents: bytemuck::bytes_of(uniform),
-                usage: wgpu::BufferUsages::UNIFORM,
+                usage: wgpu::BufferUsages::STORAGE,
             },
         );
         Self { uniform, maps }
@@ -200,7 +200,7 @@ impl SceneRenderer {
             draws: &draws,
         };
         let maps = self.draw_maps(device, queue, &maps, &casters, splats);
-        SkyMaps::new(device, &SkyUniform::new(&[sky], up), maps)
+        SkyMaps::new(device, &GpuSky::new(&[sky], up), maps)
     }
 
     /// Makes the pipelines if they aren't there, and lists the splats the

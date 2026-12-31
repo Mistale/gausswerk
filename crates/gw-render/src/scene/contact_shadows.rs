@@ -98,16 +98,16 @@ impl Default for ContactShadows {
 }
 
 /// Mirrors `SkyView` in `frame.wgsl`: a view's matrix, without what the others
-/// say already, as uniforms hold 64 KB.
+/// say already: each pixel of a mesh reads one per direction.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct SkyViewUniform {
+struct GpuSkyView {
     x: [f32; 4],
     y: [f32; 4],
     dir: [f32; 4],
 }
 
-impl SkyViewUniform {
+impl GpuSkyView {
     fn new(view: &SkyView) -> Self {
         let matrix = view.matrix();
         // Depth is (eye − p) · dir / far: its row's offset is eye · dir / far.
@@ -123,9 +123,9 @@ impl SkyViewUniform {
 /// Mirrors `Sky` in `frame.wgsl`.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub(super) struct SkyUniform {
+pub(super) struct GpuSky {
     /// A cluster's maps after the other's, a set's after the other's.
-    views: [SkyViewUniform; MAX_MAPS],
+    views: [GpuSkyView; MAX_MAPS],
     /// Directions of each cluster in a set (0 = off), strength, clusters, and
     /// sets that are done.
     params: [f32; 4],
@@ -135,7 +135,7 @@ pub(super) struct SkyUniform {
     clusters: ClusterBoxes,
 }
 
-impl SkyUniform {
+impl GpuSky {
     /// The maps of `clusters` (as many views each, at most [`MAX_DIRECTIONS`])
     /// at full strength, around the up axis `up`: a direction in each.
     pub(super) fn new(clusters: &[Cluster], up: Vec3) -> Self {
@@ -152,7 +152,7 @@ impl SkyUniform {
             clusters.iter().flat_map(move |c| &c.views[range.clone()])
         };
         for (slot, view) in uniform.views.iter_mut().zip((0..sets).flat_map(of_set)) {
-            *slot = SkyViewUniform::new(view);
+            *slot = GpuSkyView::new(view);
         }
         let tiles = if sets > 1 { TILES } else { 1 };
         uniform.params = [directions as f32, 1.0, clusters.len() as f32, 1.0];
@@ -309,19 +309,24 @@ pub(super) struct ContactShadowState {
 
 /// A finished run's result.
 struct Shown {
-    uniform: SkyUniform,
+    uniform: GpuSky,
     /// The splats it was made for.
     splats: Option<u64>,
     maps: Maps,
 }
 
 impl ContactShadowState {
+    /// Whether meshes look contact shadows up.
+    pub(super) fn is_shown(&self) -> bool {
+        self.shown.is_some()
+    }
+
     pub(super) fn new(device: &wgpu::Device) -> Self {
         let uniform = |label| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
-                size: size_of::<SkyUniform>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                size: size_of::<GpuSky>() as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             })
         };
@@ -518,7 +523,7 @@ impl SceneRenderer {
         }
 
         let splat_id = splats.as_ref().map(|(_, gpu)| gpu.id());
-        let mut uniform = SkyUniform::zeroed();
+        let mut uniform = GpuSky::zeroed();
         let mut splat_strength = 0.0;
         if let Some(shown) = &self.contact_shadows.shown {
             uniform = shown.uniform;
@@ -548,7 +553,7 @@ impl SceneRenderer {
             queue.write_buffer(
                 &self.contact_shadows.uniform,
                 0,
-                bytemuck::bytes_of(&SkyUniform::zeroed()),
+                bytemuck::bytes_of(&GpuSky::zeroed()),
             );
             self.rebind_frame(device);
         }
@@ -561,7 +566,7 @@ impl SceneRenderer {
             env_sampler: &self.environment.sampler,
             shadow_view: self.shown_shadow_view(),
             shadow_sampler: &self.shadow.sampler,
-            sky_uniform: &self.contact_shadows.uniform,
+            sky_buffer: &self.contact_shadows.uniform,
             sky_maps: self.contact_shadows.shown_maps(),
         }
         .bind_group(device, &self.frame.layout);
@@ -738,12 +743,7 @@ impl SceneRenderer {
         } else if finished && let Some(maps) = gpu.work.take() {
             let before = self.contact_shadows.shown.replace(Shown {
                 // The strength is set each frame.
-                uniform: SkyUniform::with_sets(
-                    &self.contact_shadows.clusters,
-                    up,
-                    DIRECTIONS,
-                    SETS,
-                ),
+                uniform: GpuSky::with_sets(&self.contact_shadows.clusters, up, DIRECTIONS, SETS),
                 splats: splats.as_ref().map(|(_, gpu)| gpu.id()),
                 maps,
             });
@@ -970,17 +970,17 @@ mod tests {
 
     /// The shader's version of a view's matrix (`sky_lookup` in `pbr.wgsl`).
     #[test]
-    fn a_views_uniform_says_what_its_matrix_does() {
+    fn a_gpu_view_says_what_its_matrix_does() {
         let region = CasterBox {
             lo: Vec3::new(-3.0, 1.0, -2.0),
             hi: Vec3::new(4.0, 3.0, 9.0),
         };
         for view in sky_views(&region, Vec3::Y, 5.0, set_directions(Vec3::Y), 512) {
-            let uniform = SkyViewUniform::new(&view);
+            let gpu = GpuSkyView::new(&view);
             for p in box_corners(region.lo, region.hi) {
                 let row = |r: [f32; 4]| glam::Vec4::from(r).dot(p.extend(1.0));
-                let depth = (uniform.dir[3] - view.dir.dot(p)) / view.far;
-                let found = Vec3::new(row(uniform.x), row(uniform.y), depth);
+                let depth = (gpu.dir[3] - view.dir.dot(p)) / view.far;
+                let found = Vec3::new(row(gpu.x), row(gpu.y), depth);
                 let expected = view.matrix().project_point3(p);
                 assert!(found.abs_diff_eq(expected, 1e-4), "{found} vs {expected}");
             }

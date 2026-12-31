@@ -56,7 +56,7 @@ impl FrameGroup {
             env_sampler: &environment.sampler,
             shadow_view: &shadow.view,
             shadow_sampler: &shadow.sampler,
-            sky_uniform: &contact_shadows.uniform,
+            sky_buffer: &contact_shadows.uniform,
             sky_maps: contact_shadows.shown_maps(),
         }
         .bind_group(device, &layout);
@@ -100,7 +100,16 @@ fn frame_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                 count: None,
             },
-            uniform_entry(6, SHADING, false),
+            wgpu::BindGroupLayoutEntry {
+                binding: 6,
+                visibility: SHADING,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
             wgpu::BindGroupLayoutEntry {
                 binding: 7,
                 visibility: SHADING,
@@ -123,7 +132,7 @@ pub(super) struct FrameBindings<'a> {
     pub(super) env_sampler: &'a wgpu::Sampler,
     pub(super) shadow_view: &'a wgpu::TextureView,
     pub(super) shadow_sampler: &'a wgpu::Sampler,
-    pub(super) sky_uniform: &'a wgpu::Buffer,
+    pub(super) sky_buffer: &'a wgpu::Buffer,
     pub(super) sky_maps: &'a wgpu::TextureView,
 }
 
@@ -139,7 +148,7 @@ impl FrameBindings<'_> {
             env_sampler,
             shadow_view,
             shadow_sampler,
-            sky_uniform,
+            sky_buffer,
             sky_maps,
         } = *self;
         device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -172,7 +181,7 @@ impl FrameBindings<'_> {
                 },
                 wgpu::BindGroupEntry {
                     binding: 6,
-                    resource: sky_uniform.as_entire_binding(),
+                    resource: sky_buffer.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 7,

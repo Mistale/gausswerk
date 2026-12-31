@@ -68,7 +68,9 @@ struct Sky {
     cluster_hi: array<vec4<f32>, 4>,
 };
 
-@group(0) @binding(6) var<uniform> sky: Sky;
+// Not a uniform: neighboring pixels read different sets' views, which took
+// twice as long from one.
+@group(0) @binding(6) var<storage, read> sky: Sky;
 @group(0) @binding(7) var sky_maps: texture_depth_2d_array;
 
 const PI: f32 = 3.14159265358979;

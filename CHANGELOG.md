@@ -24,7 +24,8 @@ only.
   under the first.
 - **Contact shadows on meshes are smooth**: a floor under a roof had dark blotches, outlines of the posts
   and railings around it. Four times as many directions of the sky are looked at, at the same memory: the
-  shadows show as soon as before, and refine over the next second.
+  shadows show as soon as before, and refine over the next second. Hidden
+  parts of meshes no longer take time to shade with them.
 - **Contact shadows' Reach does what it says**: things farther than that from a group don't shade it. Low
   values did nothing before, and it goes down to 0 now.
 - **The Layers list scrolls to what becomes active**, and unfolds to it: the layer of a splat you click
