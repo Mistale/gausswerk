@@ -716,11 +716,11 @@ mod tests {
 
     #[test]
     fn guests_of_this_minor_version_and_no_later_patch_are_run() {
-        assert_eq!(WIT_VERSION, "0.3.1", "update these cases with the version");
+        assert_eq!(WIT_VERSION, "0.3.2", "update these cases with the version");
         assert!(compatible("0.3.0"));
-        assert!(compatible("0.3.1"));
+        assert!(compatible("0.3.2"));
         // A guest built for a later host may use what this one lacks.
-        assert!(!compatible("0.3.2"));
+        assert!(!compatible("0.3.3"));
         assert!(!compatible("0.2.3"));
         assert!(!compatible("0.4.0"));
         assert!(!compatible("1.3.0"));

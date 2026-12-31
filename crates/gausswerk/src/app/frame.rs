@@ -559,6 +559,7 @@ impl GausswerkApp {
             tints,
             selection_color: self.appearance.selection_color(),
             layers,
+            ghost_cut: self.ghosted_layer(),
             selection_transform,
             selection_lattice: shown
                 .lattice
@@ -593,6 +594,15 @@ impl GausswerkApp {
 }
 
 impl GausswerkApp {
+    /// The layer whose cut splats show as ghosts: the active crop volume's.
+    fn ghosted_layer(&self) -> Option<usize> {
+        match self.session.active_object() {
+            Some(ActiveObject::CropVolume { layer, .. }) => Some(layer),
+            _ => None,
+        }
+        .filter(|_| self.session.shared.view_settings.ghost_cut)
+    }
+
     /// Where a plugin's file goes ([`Request::SaveFile`]): natively where
     /// the user picks (`None` if they cancel), on the web a download.
     fn file_target(

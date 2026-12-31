@@ -230,6 +230,7 @@ lighting.sky-occlusion
 view.mip-filter
 view.rings
 view.tint-locked
+view.ghost-cut
 view.grid
 view.origin-axes
 view.view-cube

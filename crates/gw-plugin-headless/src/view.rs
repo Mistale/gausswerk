@@ -17,6 +17,9 @@ pub struct ViewSettings {
     pub rings: bool,
     /// Draw locked splats gray and darker, so they stand out.
     pub tint_locked: bool,
+    /// While a crop volume is active, draw what its layer's crop cuts away
+    /// too, as faint gray ghosts.
+    pub ghost_cut: bool,
     /// Draw a grid on the ground plane.
     pub grid: bool,
     /// Draw the world axes at the origin.
@@ -43,6 +46,7 @@ impl Default for ViewSettings {
             mip_filter: false,
             rings: false,
             tint_locked: true,
+            ghost_cut: true,
             grid: true,
             origin_axes: true,
             view_cube: true,

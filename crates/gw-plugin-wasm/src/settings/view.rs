@@ -15,6 +15,7 @@ pub(crate) struct View {
     mip_filter: bool,
     rings: bool,
     tint_locked: bool,
+    ghost_cut: bool,
     grid: bool,
     origin_axes: bool,
     view_cube: bool,
@@ -36,6 +37,7 @@ impl View {
             mip_filter,
             rings,
             tint_locked,
+            ghost_cut,
             grid,
             origin_axes,
             view_cube,
@@ -45,6 +47,7 @@ impl View {
             mip_filter,
             rings,
             tint_locked,
+            ghost_cut,
             grid,
             origin_axes,
             view_cube,
@@ -72,6 +75,7 @@ fn field(name: &str) -> Option<Field<View>> {
         "mip-filter" => Flag(|v| &mut v.mip_filter),
         "rings" => Flag(|v| &mut v.rings),
         "tint-locked" => Flag(|v| &mut v.tint_locked),
+        "ghost-cut" => Flag(|v| &mut v.ghost_cut),
         "grid" => Flag(|v| &mut v.grid),
         "origin-axes" => Flag(|v| &mut v.origin_axes),
         "view-cube" => Flag(|v| &mut v.view_cube),
@@ -110,6 +114,7 @@ pub(crate) fn show(ctx: &mut EditorContext<'_>, changed: &Changed<View>) {
         mip_filter: view.mip_filter,
         rings: view.rings,
         tint_locked: view.tint_locked,
+        ghost_cut: view.ghost_cut,
         grid: view.grid,
         origin_axes: view.origin_axes,
         view_cube: view.view_cube,
@@ -125,7 +130,7 @@ mod tests {
     fn the_wit_file_lists_each_view_setting_with_its_kind() {
         let listed = listed(("interface app-control", "view-setting"));
         // As many as `View` has fields.
-        assert_eq!(listed.len(), 8);
+        assert_eq!(listed.len(), 9);
         for (name, listed) in &listed {
             let value = get(&View::default(), name).unwrap_or_else(|| panic!("no {name}"));
             assert_eq!(kind(&value), listed, "{name}");

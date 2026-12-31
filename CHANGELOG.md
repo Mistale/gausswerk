@@ -8,12 +8,23 @@ only.
 
 ## Unreleased
 
+### Added
+
+- **The part a crop cuts away shows as a faint gray ghost** while one of its volumes is active, so you see what
+  you're cutting. Show the cut part, in the volume's section, turns it off.
+
 ### Fixed
 
 - **A mesh baked into splats keeps its contact shadow**: Splats from Mesh turns Part of the capture off for
   the layer it makes, so that it shades the captured splats around it as the mesh did. Meshes and relit
   splats can be baked in either order.
 - **Bake Lighting waits for contact shadows**: started right after a change, it left them out.
+
+### Plugin API
+
+- **Breaking: `ViewSettings` has a new field, `ghost_cut`** (what a crop cuts away shows as ghosts): build one
+  with `..Default::default()`. Sandboxed plugins read and set it as `view.ghost-cut` (contract 0.3.2). Plugins
+  built for 0.3.0 and 0.3.1 load as before.
 
 ## 0.10.0 (2027-01-01)
 

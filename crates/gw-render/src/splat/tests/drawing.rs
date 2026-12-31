@@ -77,6 +77,8 @@ pub(super) struct Previews<'a> {
     pub(super) relight: Option<Relight>,
     /// Draws rings at the splats' edges.
     pub(super) rings: bool,
+    /// Draws what the layer's crop cuts away as ghosts.
+    pub(super) ghosts: bool,
     /// A plugin's colors.
     pub(super) colors: Option<ShaderColors>,
     /// The selection's color (the default if `None`).
@@ -124,6 +126,7 @@ pub(super) fn render_image(
         stroke,
         relight,
         rings,
+        ghosts,
         colors,
         selection_color,
         sh_degree,
@@ -159,6 +162,7 @@ pub(super) fn render_image(
             .filter(|_| recolor.is_none())
             .map(|(_, mode)| *mode),
         selection: stroke.map(|(request, _)| request),
+        ghost_cut: ghosts.then_some(0),
         tint_locked: true,
         tints: FrameTints {
             looks: tints,
@@ -227,6 +231,54 @@ pub(super) fn render_image(
     readback.map_async(wgpu::MapMode::Read, .., |r| r.unwrap());
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     readback.get_mapped_range(..).unwrap().to_vec()
+}
+
+/// What a crop cuts away is drawn only when asked for, faint and gray, and
+/// what it keeps is drawn as ever.
+#[test]
+fn cut_splats_show_as_ghosts() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut cloud = SplatCloud::with_capacity(1, 0);
+    push_gray_splat(&mut cloud, [0.0, 0.0, -10.0]);
+    // Red.
+    cloud.sh_dc[0] = [1.5, -1.5, -1.5];
+    let renderer = SplatRenderer::new(&device, TEST_FORMAT);
+    let mut splats = renderer.upload(&device, &queue, &cloud).unwrap();
+    let mut center = |cut, visible, ghosts, rings| {
+        let around = Vec3::new(0.0, 0.0, -10.0);
+        let volume = gw_core::crop::CropVolume {
+            cut,
+            ..gw_core::crop::CropVolume::around(
+                gw_core::crop::CropShape::Box,
+                around - Vec3::ONE,
+                around + Vec3::ONE,
+            )
+        };
+        let layer = LayerParams {
+            visible,
+            crop: Some(gw_core::crop::Crop::new(volume)),
+            ..Default::default()
+        };
+        let previews = Previews {
+            ghosts,
+            rings,
+            ..Default::default()
+        };
+        render_center_with(&device, &queue, &renderer, &mut splats, layer, previews)
+    };
+    assert_eq!(center(true, true, false, false), [0; 4]);
+    let [r, g, b, a] = center(true, true, true, false);
+    assert!((1..40).contains(&a) && r > 0, "faint: {:?}", [r, g, b, a]);
+    assert!(r == g && g == b, "gray: {:?}", [r, g, b, a]);
+    // Not of a hidden layer, nor in the rings view.
+    assert_eq!(center(true, false, true, false), [0; 4]);
+    assert_eq!(center(true, true, true, true), [0; 4]);
+    let kept = center(false, true, false, false);
+    assert!(kept[0] > kept[1] && kept[3] > 100, "{kept:?}");
+    assert_eq!(center(false, true, true, false), kept);
 }
 
 #[test]

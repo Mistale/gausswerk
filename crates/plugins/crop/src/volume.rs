@@ -303,6 +303,12 @@ fn volume_lines(
         let crop = with_volume(crop, volume, picked);
         set_crop(ctx, layer, crop, "Crop Volume Keep");
     }
+    let mut ghosts = ctx.view_settings().ghost_cut;
+    let checkbox = form.checkbox("Show the cut part", &mut ghosts);
+    let hint = "Shows what the crop cuts away as faint gray ghosts, while a volume is active";
+    if checkbox.hint(hint).changed() {
+        ctx.view_settings_mut().ghost_cut = ghosts;
+    }
     // No defaults: a volume is placed where it's needed.
     let placed = form.draft(&Fields::of(&v), |form, fields| {
         form.xyz("Position", &mut fields.position).headed();

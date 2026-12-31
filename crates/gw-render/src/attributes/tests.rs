@@ -97,6 +97,7 @@ fn frame(doc: &Document) -> FrameParams {
         selection: None,
         selection_preview: None,
         tints: Default::default(),
+        ghost_cut: None,
         tint_locked: true,
         layers: doc.layers().iter().map(LayerParams::from_layer).collect(),
         selection_transform: None,

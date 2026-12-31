@@ -209,6 +209,8 @@ pub(crate) struct FrameExtras {
     /// See [`FrameParams::selection_color`].
     pub selection_color: egui::Color32,
     pub layers: Vec<LayerParams>,
+    /// See [`FrameParams::ghost_cut`].
+    pub ghost_cut: Option<usize>,
     pub selection_transform: Option<glam::Mat4>,
     pub selection_lattice: Option<gw_core::lattice::Lattice>,
     /// See [`FrameParams::selection_soft`].
@@ -348,6 +350,7 @@ pub(crate) fn viewport_shape(
         only_selected: false,
         rings: settings.rings,
         tint_locked: settings.tint_locked,
+        ghost_cut: extras.ghost_cut,
         tints: FrameTints {
             looks: extras.tints,
             stroke: extras.paint_preview.and_then(|p| p.look),

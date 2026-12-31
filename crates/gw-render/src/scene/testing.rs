@@ -119,6 +119,7 @@ pub fn splat_frame(
         selection: None,
         selection_preview: None,
         tints: Default::default(),
+        ghost_cut: None,
         tint_locked: false,
         layers: splat_layers,
         selection_transform: None,

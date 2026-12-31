@@ -170,7 +170,7 @@ pub use self::widget::{
 /// The version of `wit/gausswerk.wit` this host implements. Guests built
 /// for it or an earlier 0.3 version load; others (0.1, 0.2, a later 0.3)
 /// are refused with a message saying so.
-pub const WIT_VERSION: &str = "0.3.1";
+pub const WIT_VERSION: &str = "0.3.2";
 
 mod bindings {
     // Generates Rust types for the WIT records and variants, a `Host` trait

@@ -43,7 +43,6 @@ what's ready for a contributor, needs a device to try it on, or was asked for by
 ## Scene setup
 
 - Align: refine with ICP after the point pairs, or isolate a selection subject.
-- Draw the cut part ghosted while cropping.
 - Kept measurements: Set length from one (its section), fitting a kept plane again where its
   point is dragged (it keeps its normal), and adding and removing a chain's points.
 - Crops on mesh layers.

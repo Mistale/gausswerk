@@ -618,6 +618,7 @@ fn contact_shadow_timing() {
         selection: None,
         selection_preview: None,
         tints: Default::default(),
+        ghost_cut: None,
         tint_locked: false,
         layers: vec![LayerParams::default()],
         selection_transform: None,

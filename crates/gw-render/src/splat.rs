@@ -700,7 +700,8 @@ impl SplatRenderer {
                     | (recolor.only_selected as u32) << 1
                     | (frame.only_selected as u32) << 2
                     | (frame.rings as u32) << 3
-                    | (frame.tints.stroke.is_some() as u32) << 4,
+                    | (frame.tints.stroke.is_some() as u32) << 4
+                    | frame.ghost_cut.map_or(0, |layer| layer as u32 + 1) << 8,
             ],
             range: frame
                 .depth_range

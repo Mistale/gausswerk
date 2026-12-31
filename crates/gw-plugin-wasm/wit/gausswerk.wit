@@ -45,7 +45,7 @@
 // (`tests/compat.rs`) checks that a guest built for any of them still fits
 // this one.
 
-package gausswerk:plugin@0.3.1;
+package gausswerk:plugin@0.3.2;
 
 interface types {
     // A point in the scene (world space unless said otherwise).
@@ -2460,6 +2460,8 @@ interface app-control {
     //   view.mip-filter     flag: the Mip-Splatting filter, for scenes trained with it
     //   view.rings          flag: a ring at the edge of every splat
     //   view.tint-locked    flag: locked splats and faces are gray and darker
+    //   view.ghost-cut      flag: what a crop cuts away shows as faint gray ghosts
+    //                       while one of its volumes is active
     //   view.grid           flag: a grid on the ground
     //   view.origin-axes    flag: the axes at the scene's origin
     //   view.view-cube      flag: the view cube in the viewport's corner

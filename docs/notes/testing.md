@@ -121,7 +121,7 @@ GAUSSWERK_TEST_SPLATS=scan.ply cargo test --release -p gausswerk -- --ignored --
 |---|---|
 | `large_scene_selection_timing` (selection, transforms, duplicate, hide) | `_PLY` |
 | `large_scene_paint_timing` (brush selection, Paint and Blend strokes) | `_PLY` |
-| `real_scene_walk`, `real_scene_relit` | `_PLY`, `_UP` (+z for the house), `_UNITS` |
+| `real_scene_walk`, `real_scene_relit`, `real_scene_crop_ghosts` | `_PLY`, `_UP` (+z for the house), `_UNITS` |
 | `real_project_pick_latency`, `real_project_contact_shadows` | `_PROJECT` |
 | `real_mesh_renders` (DamagedHelmet works) | `_MESH`, `_HDRI`, `_UP`, `_YAW`, `_PITCH`, `_ZOOM` |
 | `real_splats_to_mesh` | `_SPLATS`, `_RES`, `_MODE`, `_FIT`, `_SIMPLIFY`, `_ZOOM`, `_PITCH` |

@@ -286,6 +286,48 @@ fn a_cut_volume_fits_from_its_menu_and_hides_no_selection() {
     );
 }
 
+/// While a volume is active, what the crop cuts away shows as ghosts, unless
+/// that's turned off in its section; with the layer active it's gone.
+#[test]
+fn the_cut_part_shows_while_a_volume_is_active() {
+    let mut harness = or_skip!(harness());
+    // Brightness of a patch in the half that will be cut, clear of the
+    // volume's outline.
+    let patch = |harness: &mut Harness<'_, GausswerkApp>| -> u64 {
+        harness.run_steps(2);
+        let ppp = harness.ctx.pixels_per_point();
+        let a = screen_pos(harness, glam::Vec3::new(0.3, 0.3, 0.0)) * ppp;
+        let b = screen_pos(harness, glam::Vec3::new(0.7, 0.7, 0.0)) * ppp;
+        let patch = egui::Rect::from_two_pos(a, b);
+        let image = harness.render().expect("render");
+        image
+            .enumerate_pixels()
+            .filter(|&(x, y, _)| patch.contains(egui::pos2(x as f32, y as f32)))
+            .map(|(_, _, p)| p.0[..3].iter().map(|&c| u64::from(c)).sum::<u64>())
+            .sum()
+    };
+    let whole = patch(&mut harness);
+    key(&mut harness, Key::C, Modifiers::NONE);
+    harness.run_steps(2);
+    let mut crop = doc(&harness).layers()[0].crop.clone().expect("a crop");
+    let volume = &mut crop.volumes[0].volume;
+    volume.scale.x *= 0.5;
+    volume.translation.x -= volume.scale.x;
+    let change = gw_core::LayerChange::Crop(Some(crop));
+    (harness.state_mut()).edit("Crop", Edit::ChangeLayer { layer: 0, change });
+    let ghosts = patch(&mut harness);
+    harness.get_by_label("Show the cut part").click();
+    let cut = patch(&mut harness);
+    assert!(
+        cut < ghosts && ghosts < whole,
+        "cut {cut}, ghosts {ghosts}, whole {whole}"
+    );
+    harness.get_by_label("Show the cut part").click();
+    assert_eq!(patch(&mut harness), ghosts);
+    (harness.state_mut()).set_active_object(ActiveObject::Layer(0));
+    assert_eq!(patch(&mut harness), cut);
+}
+
 /// Box-selects over the whole view; returns how many splats are selected.
 fn box_select_view(harness: &mut Harness<'_, GausswerkApp>) -> usize {
     let view = harness.state().viewport.rect;
@@ -363,4 +405,32 @@ fn a_second_volume_cuts_a_hole(harness: &mut Harness<'_, GausswerkApp>, kept: us
         Some(1)
     );
     assert_eq!(d.live_count(), 10_000);
+}
+
+/// A real scan cropped to its middle, with and without the cut part's ghosts:
+/// `GAUSSWERK_TEST_PLY=scan.ply GAUSSWERK_TEST_SHOTS=dir cargo test
+/// --release -p gausswerk -- --ignored real_scene_crop_ghosts`.
+#[test]
+#[ignore = "needs GAUSSWERK_TEST_PLY"]
+fn real_scene_crop_ghosts() {
+    let path = scene_var!("GAUSSWERK_TEST_PLY");
+    let mut harness = or_skip!(harness_with(scene_ply(&path)));
+    harness.set_size(egui::vec2(1600.0, 1000.0));
+    scene_up(&mut harness);
+    let (middle, radius) = framing::scene_sphere(doc(&harness), None).unwrap();
+    let camera = &mut harness.state_mut().camera;
+    camera.pitch = -0.4;
+    camera.yaw = 0.6;
+    camera.frame_sphere(middle, radius * 0.7);
+    key(&mut harness, Key::C, Modifiers::NONE);
+    harness.run_steps(2);
+    let mut crop = doc(&harness).layers()[0].crop.clone().expect("a crop");
+    crop.volumes[0].volume.scale *= 0.4;
+    let change = gw_core::LayerChange::Crop(Some(crop));
+    (harness.state_mut()).edit("Crop", Edit::ChangeLayer { layer: 0, change });
+    harness.run_steps(3);
+    shot(&mut harness, "crop_ghosts");
+    (harness.state_mut().session.shared.view_settings).ghost_cut = false;
+    harness.run_steps(3);
+    shot(&mut harness, "crop_no_ghosts");
 }

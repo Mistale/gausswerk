@@ -34,7 +34,8 @@ struct Uniforms {
     // z: 1 = recolor the splats in `hits` (`recolor_goal`).
     // w: bit 0 = don't highlight selected splats; bit 1 = recolor only selected ones;
     //    bit 2 = draw only selected ones; bit 3 = draw rings at their edges (`RINGS`);
-    //    bit 4 = mark the splats in `hits` (`STROKE_MARK`).
+    //    bit 4 = mark the splats in `hits` (`STROKE_MARK`); from bit 8 on, 1 + the layer
+    //    whose cut splats are drawn as ghosts (`ghosts_cut`), 0 for none.
     selection: vec4<u32>,
     // Depth range to show: x = near, y = far, z = 1 if on.
     range: vec4<f32>,
@@ -548,6 +549,17 @@ fn relight_gain(idx: u32, center: vec3<f32>, cov: mat3x3<f32>, view: vec3<f32>, 
     return light / max(captured, vec3<f32>(1e-4));
 }
 
+// How opaque the splats a crop cuts away are drawn, of what they are. Low, as
+// they add up: a surface is several splats deep, and the kept part is often
+// behind many of them.
+const GHOST_OPACITY: f32 = 0.05;
+
+// Whether the splats layer `index`'s crop cuts away are drawn, as ghosts. Not in
+// the rings view, whose rings would be as strong as the kept splats'.
+fn ghosts_cut(index: u32) -> bool {
+    return (u.selection.w >> 8u) == index + 1u && (u.selection.w & RINGS) == 0u;
+}
+
 // A splat as drawn, before it's expanded into a triangle or quad.
 struct Shaded {
     // False if it isn't drawn (hidden, culled, or not in this sky pass).
@@ -582,7 +594,12 @@ fn shade_as(idx: u32, colored: bool) -> Shaded {
     let flags = state_flags(word);
     let layer = layers[min(state_layer(word), MAX_LAYERS - 1u)];
     let unselected = (u.selection.w & 4u) != 0u && (flags & SELECTED) == 0u;
-    if (flags & (HIDDEN | DELETED)) != 0u || !layer_shows(layer, centers[idx].xyz) || unselected {
+    if (flags & (HIDDEN | DELETED)) != 0u || layer.params.y == 0.0 || unselected {
+        return s;
+    }
+    let ghost = !layer_keeps(layer, centers[idx].xyz);
+    // Only where colors are seen: a ghost is no surface, and blocks no light.
+    if ghost && !(colored && ghosts_cut(state_layer(word))) {
         return s;
     }
     if u.sky.y > 0.0 {
@@ -687,11 +704,19 @@ fn shade_as(idx: u32, colored: bool) -> Shaded {
         // is some theme's, or some user's, selection color.
         rgb = vec3<f32>(dot(rgb, LUMA) * LOCKED_DIM);
     }
+    var alpha = recolored_alpha(f.alpha * layer.params.x, recolor_w);
+    if ghost {
+        rgb = vec3<f32>(dot(rgb, LUMA));
+        alpha *= GHOST_OPACITY;
+        if alpha < MIN_OPACITY {
+            return s;
+        }
+    }
     if u.flags.x != 0u {
         // 3DGS colors are sRGB-encoded; an sRGB target expects linear output.
         rgb = pow(rgb, vec3<f32>(2.2));
     }
-    s.color = vec4<f32>(rgb, recolored_alpha(f.alpha * layer.params.x, recolor_w));
+    s.color = vec4<f32>(rgb, alpha);
     s.visible = true;
     return s;
 }

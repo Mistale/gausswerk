@@ -69,6 +69,10 @@ pub struct FrameParams {
     /// Draw a ring at each splat's edge, opaque enough to see whatever the
     /// splat's opacity: shows where faint splats reach (e.g. through a roof).
     pub rings: bool,
+    /// Draw what this layer's crop cuts away too, as faint gray ghosts. Only
+    /// drawn: they aren't picked or selected, and cast no shadows. The rings
+    /// view leaves them out.
+    pub ghost_cut: Option<usize>,
     /// Hide splats behind meshes, using the depth given to
     /// [`super::SplatRenderer::paint`] (see `SceneRenderer::occluder`).
     pub mesh_occlusion: bool,
@@ -118,6 +122,7 @@ impl FrameParams {
             selection_color: DEFAULT_SELECTION_COLOR,
             only_selected,
             rings: false,
+            ghost_cut: None,
             mesh_occlusion: false,
             exposure: 1.0,
             relight: None,
