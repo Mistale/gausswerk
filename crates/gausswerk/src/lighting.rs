@@ -1,13 +1,16 @@
 //! How the Scene's lighting settings ([`LightingSettings`], the
 //! document's) become the renderer's lights, and the lighting data worked out from
-//! the scene: the environment's irradiance and where the sun casts shadows.
+//! the scene: the environment's irradiance, and where the sun casts shadows
+//! and layers added to a capture do.
 
 use glam::{Mat3, Vec3};
+use gw_core::bounds::{bulk_box, transformed_box};
 use gw_core::environment::HdrImage;
 use gw_core::lighting::LightingSettings;
 use gw_core::mesh::Id;
 use gw_render::relight::{IrradianceSh, irradiance_sh};
-use gw_render::{Background, ContactShadows, Lighting, Relight, Sun, UpAxis};
+use gw_render::{Background, ContactShadows, LayerParams, Lighting, Relight, Sun, UpAxis};
+use rayon::prelude::*;
 
 /// Color behind everything when no environment is shown, in renders other
 /// than the viewport's (which takes the theme's, [`Theme::viewport_background`]).
@@ -50,7 +53,8 @@ pub(crate) fn to_render(settings: &LightingSettings, up: UpAxis) -> Lighting {
             strength: settings.contact_strength,
             reach: settings.contact_reach,
         }),
-        // The app sets it from the document (`ShadowRegion`).
+        // The app sets them from the document (`AddedSplats`, `ShadowRegion`).
+        added_splats: None,
         splat_shadow_region: None,
         unlit: false,
     }
@@ -120,6 +124,72 @@ impl ShadowRegion {
         }
         self.sphere
     }
+}
+
+/// Where splat layers cast contact shadows on the capture they were added to
+/// ([`Lighting::added_splats`]). Finding out where a layer's splats lie goes
+/// over all of them, so it's done only when the document changes; where the
+/// layer stands is asked every frame, as it moves while it's dragged.
+#[derive(Default)]
+pub(crate) struct AddedSplats {
+    key: Option<(Id, u64, Vec<usize>)>,
+    /// Added layers, and the box around the bulk of each one's splats in its
+    /// own space.
+    boxes: Vec<(usize, (Vec3, Vec3))>,
+}
+
+impl AddedSplats {
+    /// The world box around the layers of `doc` that are drawn as `layers`
+    /// say and cast contact shadows as added ones. `None` if there are none.
+    pub(crate) fn get(
+        &mut self,
+        doc: &gw_core::Document,
+        layers: &[LayerParams],
+    ) -> Option<(Vec3, Vec3)> {
+        let casts =
+            |l: &LayerParams| l.visible && l.contact_shadows.casts && !l.contact_shadows.captured;
+        let added: Vec<usize> = (0..layers.len())
+            .filter(|&i| casts(&layers[i]) && !doc.layers()[i].is_mesh())
+            .collect();
+        if added.is_empty() {
+            return None;
+        }
+        let key = (doc.id(), doc.revision(), added);
+        if self.key.as_ref() != Some(&key) {
+            self.boxes = splat_boxes(doc, &key.2);
+            self.key = Some(key);
+        }
+        self.boxes
+            .iter()
+            .map(|&(layer, (lo, hi))| transformed_box(layers[layer].model, lo, hi))
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    }
+}
+
+/// The box around the bulk of the drawn splats of each of `layers` that has
+/// any, in the layer's space.
+fn splat_boxes(doc: &gw_core::Document, layers: &[usize]) -> Vec<(usize, (Vec3, Vec3))> {
+    let mut slots = vec![None; doc.layers().len()];
+    for (slot, &layer) in layers.iter().enumerate() {
+        slots[layer] = Some(slot);
+    }
+    let of_layers: Vec<(usize, Vec3)> = (0..doc.splats().len())
+        .into_par_iter()
+        .filter_map(|i| {
+            let slot = slots[usize::from(doc.layer_of()[i])]?;
+            doc.is_drawn(i)
+                .then(|| (slot, doc.splats().positions[i].into()))
+        })
+        .collect();
+    let mut points = vec![Vec::new(); layers.len()];
+    for (slot, p) in of_layers {
+        points[slot].push(p);
+    }
+    layers
+        .iter()
+        .zip(&points)
+        .filter_map(|(&layer, points)| Some((layer, bulk_box(points)?)))
+        .collect()
 }
 
 #[cfg(test)]

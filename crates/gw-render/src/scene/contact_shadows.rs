@@ -1,14 +1,16 @@
 //! Contact shadows: soft occlusion of the sky between meshes and splats, so
 //! modeled parts sit in a captured scene (a porch darkens the ground under
-//! it, the house darkens the porch's side facing it).
+//! it, the house darkens the porch's side facing it). Splat layers added to
+//! the capture, or moved within it, take part as meshes do ("casters" below:
+//! both).
 //!
 //! The sky is sampled in [`DIRECTIONS`] directions over the upper hemisphere.
 //! For each, the meshes and the splats (as solid where they're at least
 //! `SURFACE_ALPHA` opaque) are drawn into orthographic depth maps looking
-//! down from that direction, over a region around the meshes. Then:
+//! down from that direction, over a region around the casters. Then:
 //!
-//! - Splats get the occlusion meshes add (`contact_shadows.wgsl`): a direction counts if
-//!   the sky is open past the splats, and is lost if a mesh is in the way.
+//! - Splats get the occlusion casters add (`contact_shadows.wgsl`): a direction counts if
+//!   the sky is open past the splats, and is lost if a caster is in the way.
 //!   Their own occlusion by other splats is in the capture already.
 //! - Meshes get the occlusion by everything: their shader (`sky_visibility`
 //!   in `pbr.wgsl`) samples the maps of meshes and splats merged, which are
@@ -46,7 +48,7 @@ const MAP_SIZE: u32 = 512;
 const MAP_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
 /// The per-batch maps of meshes alone and splats alone.
 const TEMP_FORMAT: wgpu::TextureFormat = splat::OCCLUDER_FORMAT;
-/// The maps cover the meshes' bounds grown by this many times their size
+/// The maps cover the casters' bounds grown by this many times their size
 /// (the radius around them) on every side, so the ground around them gets
 /// their shadow.
 const REGION_MARGIN: f32 = 0.5;
@@ -57,7 +59,7 @@ pub struct ContactShadows {
     /// How much of the blocked light is taken away (0–1).
     pub strength: f32,
     /// How far away things still block the sky, as a multiple of the
-    /// meshes' size (the radius of their bounds).
+    /// casters' size (the radius of their bounds).
     pub reach: f32,
 }
 
@@ -100,6 +102,8 @@ impl SkyUniform {
 #[derive(PartialEq)]
 struct ContactShadowKey {
     casters: Vec<(Id, Mat4)>,
+    /// The box around the casters.
+    bounds: (Vec3, Vec3),
     up: Vec3,
     reach: f32,
     splats: Option<SplatKey>,
@@ -319,7 +323,7 @@ fn pool_cell(views: &[SkyView]) -> f32 {
 impl SceneRenderer {
     /// Works on the contact shadows ([`super::Lighting::contact_shadows`])
     /// for `frame`'s meshes and, if given, the splats as `splat_frame` draws
-    /// them: one batch of directions per call. Call once a frame before
+    /// them, around the meshes and [`super::Lighting::added_splats`]: one batch of directions per call. Call once a frame before
     /// [`SceneRenderer::prepare`] and [`SplatRenderer::prepare`]. Returns
     /// whether more frames are needed to finish.
     pub fn update_contact_shadows(
@@ -331,11 +335,16 @@ impl SceneRenderer {
         mut splats: Option<(&SplatRenderer, &mut GpuSplats)>,
         splat_frame: &FrameParams,
     ) -> bool {
-        let casters = self.sky_casters(&frame.draws);
+        let mut casters = self.sky_casters(&frame.draws);
+        let added = frame.lighting.added_splats.filter(|_| splats.is_some());
+        if let Some((lo, hi)) = added {
+            casters.lo = casters.lo.min(lo);
+            casters.hi = casters.hi.max(hi);
+        }
         let Some(settings) = frame
             .lighting
             .contact_shadows
-            .filter(|_| !casters.items.is_empty())
+            .filter(|_| !casters.items.is_empty() || added.is_some())
         else {
             self.clear_contact_shadows(device, queue);
             if let Some((_, gpu)) = splats {
@@ -346,6 +355,7 @@ impl SceneRenderer {
         let up = (frame.lighting.environment_rotation.transpose() * Vec3::Y).normalize();
         let key = ContactShadowKey {
             casters: casters.key.clone(),
+            bounds: (casters.lo, casters.hi),
             up,
             reach: settings.reach,
             splats: splats

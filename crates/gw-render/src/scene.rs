@@ -112,6 +112,12 @@ pub struct Lighting {
     /// Soft shadows from the sky between meshes and splats; see
     /// [`SceneRenderer::update_contact_shadows`].
     pub contact_shadows: Option<ContactShadows>,
+    /// The world box around the splats of shown layers that cast contact
+    /// shadows and weren't captured with the others
+    /// ([`gw_core::ContactShadowSettings::captured`]): contact shadows are
+    /// worked out around them, as they are around meshes. `None`: there are
+    /// none.
+    pub added_splats: Option<(Vec3, Vec3)>,
     /// The sphere (center, radius) around the scene that the sun's shadow
     /// map of splats covers when splats aren't relit: casting splat layers
     /// in it shade meshes. `None`: only meshes cast the sun's shadows,
@@ -135,6 +141,7 @@ impl Default for Lighting {
             exposure: 0.0,
             tone_mapping: ToneMapping::Neutral,
             contact_shadows: None,
+            added_splats: None,
             splat_shadow_region: None,
             unlit: false,
         }

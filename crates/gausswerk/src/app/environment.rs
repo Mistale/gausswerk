@@ -19,6 +19,7 @@ pub(super) struct EnvironmentState {
     /// The environment map's irradiance, for relighting splats.
     pub(super) irradiance: crate::lighting::IrradianceCache,
     pub(super) shadow_region: crate::lighting::ShadowRegion,
+    pub(super) added_splats: crate::lighting::AddedSplats,
     /// The file a map was read from (natively), by the map's id: saved
     /// between sessions while the scene is lit with that map, and read again
     /// at start-up. Maps without a file of their own (the default sky, a

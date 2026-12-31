@@ -247,8 +247,8 @@ fn splat_light(form: &mut Form, ctx: &mut EditorContext<'_>, (index, layer): (us
         form.checkbox("Part of the capture", captured).hint(
             "Captured together with what's around it, so how those splats shade each other is in \
              their colors already and isn't added again. Turn it off for splats added to the \
-             scene (like a model baked to splats): they then shade the captured splats, and are \
-             shaded by everything, as meshes are.",
+             scene (like a model baked to splats) or moved in it (like a car split off): they \
+             then shade the captured splats, and are shaded by everything, as meshes are.",
         );
     });
     let named = (index, "Contact Shadow Settings");

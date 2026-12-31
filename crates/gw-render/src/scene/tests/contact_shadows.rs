@@ -330,6 +330,43 @@ fn contact_shadow_layer_settings() {
     assert!((on - off).abs() < 2.0, "mesh not receiving: {on} vs {off}");
 }
 
+#[test]
+fn added_splats_shade_a_capture_without_meshes() {
+    // A splat wall added to captured splat ground, and no mesh: the ground in
+    // front of it gets darker, off to the side it doesn't.
+    let mut splats = SplatCloud::with_capacity(0, 0);
+    splat_sheet(&mut splats, 1, -2.0, [-6.0, 6.0], [-14.0, -2.0], 0.1);
+    let ground_count = splats.len();
+    splat_sheet(&mut splats, 2, -8.0, [-1.0, 1.0], [-2.0, 0.0], 0.05);
+    let layers = TestLayers {
+        splats: vec![LayerParams::default(), contact_layer(true, true, false)],
+        layer_of: (0..splats.len())
+            .map(|i| (i >= ground_count) as u16)
+            .collect(),
+        ..Default::default()
+    };
+    let lit = |added_splats| {
+        let lighting = Lighting {
+            added_splats,
+            ..contact_lighting(true)
+        };
+        render_layers(&[], Some(&splats), &layers, lighting, 1.2, 0)
+    };
+    let wall = (Vec3::new(-1.0, -2.0, -8.0), Vec3::new(1.0, 0.0, -8.0));
+    let Some(on) = lit(Some(wall)) else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let off = lit(None).unwrap();
+    let (near, near_off) = (luma(pixel(&on, 32, 45)), luma(pixel(&off, 32, 45)));
+    assert!(near < near_off * 0.96, "near {near}, without {near_off}");
+    let (aside, aside_off) = (luma(pixel(&on, 12, 45)), luma(pixel(&off, 12, 45)));
+    assert!(
+        (aside - aside_off).abs() < 2.0,
+        "aside {aside}, without {aside_off}"
+    );
+}
+
 /// Times contact shadow frames on a big scene: a porch-sized box on a
 /// 1 km square of ground splats (`GAUSSWERK_TEST_SPLATS_N`, default 4M).
 /// `cargo test --release -p gw-render -- --ignored --nocapture contact_shadow_timing`

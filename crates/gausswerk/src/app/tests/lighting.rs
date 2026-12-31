@@ -217,6 +217,73 @@ fn contact_shadows_darken_splats_around_meshes() {
     );
 }
 
+/// A splat layer that isn't part of the capture shades it where it stands,
+/// with no mesh in the scene, and takes its shadow along when it's moved.
+#[test]
+fn a_layer_added_to_a_capture_shades_it() {
+    // A dense gray splat wall seen face-on, and a square of splats floating
+    // just in front of it (the scene is −Y up).
+    let sheet = |half: f32, z: f32| {
+        let n = (half * 200.0) as usize;
+        let mut cloud = SplatCloud::with_capacity(n * n, 0);
+        for k in 0..n * n {
+            let s = |k: usize| (k as f32 / (n - 1) as f32 * 2.0 - 1.0) * half;
+            cloud.positions.push([s(k % n), s(k / n), z]);
+            cloud
+                .scales
+                .push([0.008f32.ln(), 0.008f32.ln(), 0.002f32.ln()]);
+            cloud.rotations.push([1.0, 0.0, 0.0, 0.0]);
+            cloud.opacities.push(5.0);
+            cloud.sh_dc.push([0.0; 3]);
+        }
+        cloud
+    };
+    let mut harness = or_skip!(harness_with(sheet(1.0, 0.0)));
+    let z = harness.state().camera.eye().z.signum() * 0.08;
+    harness
+        .state_mut()
+        .import_layer("square.ply".into(), sheet(0.2, z));
+    light(harness.state_mut(), |l| l.contact_shadows = true);
+    // Long enough for the outline of the layer added to fade, too.
+    harness.run_steps(20);
+    let below = |h: &Harness<'_, GausswerkApp>, x: f32| screen_pos(h, glam::vec3(x, 0.23, 0.0));
+    let (left, right) = (below(&harness, -0.5), below(&harness, 0.0));
+    let lumas = |h: &mut Harness<'_, GausswerkApp>| {
+        h.run_steps(20);
+        [left, right].map(|at| luma_around(h, at))
+    };
+    let captured = lumas(&mut harness);
+
+    let added = gw_core::ContactShadowSettings {
+        captured: false,
+        ..Default::default()
+    };
+    let change = |change| Edit::ChangeLayer { layer: 1, change };
+    let edit = change(gw_core::LayerChange::ContactShadows(added));
+    make_edit(&mut harness, "Contact Shadow Settings", edit);
+    let shaded = lumas(&mut harness);
+    shot(&mut harness, "added_layer_shades");
+    assert!(shaded[1] < captured[1] * 0.95, "{shaded:?} vs {captured:?}");
+    assert!(
+        (shaded[0] - captured[0]).abs() < 1.5,
+        "{shaded:?} vs {captured:?}"
+    );
+
+    let moved = gw_core::Trs {
+        translation: glam::Vec3::X * -0.5,
+        ..doc(&harness).layers()[1].transform
+    };
+    let edit = change(gw_core::LayerChange::Transform(moved));
+    make_edit(&mut harness, "Move Layer", edit);
+    let shaded = lumas(&mut harness);
+    shot(&mut harness, "added_layer_moved");
+    assert!(shaded[0] < captured[0] * 0.95, "{shaded:?} vs {captured:?}");
+    assert!(
+        (shaded[1] - captured[1]).abs() < 1.5,
+        "{shaded:?} vs {captured:?}"
+    );
+}
+
 #[test]
 fn relighting_follows_the_sun_and_the_layer_setting() {
     // A gray splat wall seen face-on.

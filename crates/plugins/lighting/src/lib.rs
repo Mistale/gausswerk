@@ -435,9 +435,10 @@ pub struct ContactShadowsSection {
 /// What contact shadows are, for their toggle and their section.
 const CONTACT: &str = "Soft shadows from the sky between meshes and splats, so meshes sit in a \
                        captured scene: meshes darken the splats under and around them, and \
-                       splats and meshes darken meshes. Splats don't darken each other: the \
-                       capture already has that. Best with splats captured under an overcast \
-                       sky.";
+                       splats and meshes darken meshes. Splats don't darken each other, as the \
+                       capture already has that, unless they're in a layer that was added or \
+                       moved: turn off Part of the capture in its Light section. Best with \
+                       splats captured under an overcast sky.";
 
 impl Panel for ContactShadowsSection {
     fn about(&self) -> PanelAbout<'_> {
@@ -727,7 +728,10 @@ fn contact_shadows_lines(form: &mut Form, settings: &mut LightingSettings) {
             0.5..=20.0,
         )
         .unit("×")
-        .hint("How far away things still block the sky, in mesh sizes.");
+        .hint(
+            "How far away things still block the sky, in sizes of what casts the shadows (the \
+             meshes and added splat layers, all together).",
+        );
     })
     .enabled(on);
 }
