@@ -170,6 +170,13 @@ impl Host for State {
         self.keep(label, edit)
     }
 
+    fn split_off_splats(&mut self, splats: SplatSet, label: String) -> HostResult {
+        let edit = self
+            .which(splats)?
+            .map(|splats| Edit::SplitOffSplats { splats });
+        self.keep(label, edit)
+    }
+
     fn paint_faces(
         &mut self,
         faces: Vec<FaceBits>,

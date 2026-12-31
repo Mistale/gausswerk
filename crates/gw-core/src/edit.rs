@@ -82,6 +82,9 @@ pub enum Edit {
     /// layer that has some, named `"<name> part"`, with the same transform and
     /// settings, shown above the active layer.
     SplitOffFaces { faces: Faces },
+    /// [`Edit::SplitOffFaces`] for splats: the new layers come without the
+    /// crop, which their splats are all inside.
+    SplitOffSplats { splats: Splats },
     /// Sets values of the selectable splats among `splats`: each list in
     /// `values` holds one per splat of `splats`, in that order (a splat
     /// named twice gets the later ones).

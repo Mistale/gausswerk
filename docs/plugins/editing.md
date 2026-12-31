@@ -56,7 +56,7 @@ Each is documented on `Edit`.
 |---|---|
 | `Select`, `SelectFaces` | Selects |
 | `SetStates`, `SetFaceStates` | Hides, locks, deletes, and back |
-| `SplitOffFaces` | Moves faces to a layer of their own |
+| `SplitOffSplats`, `SplitOffFaces` | Moves them to a layer of their own |
 
 Deleting only sets a flag. Deleted splats are dropped when the file is saved, which keeps undo cheap.
 

@@ -154,8 +154,8 @@ impl Panel for ShellPanel {
             });
         Some(CommandAction {
             hint: "Selects the hidden faces. Fix the selection up with the selection tools \
-                   (a click picks a face), then split them off (Edit → Split Off Selected \
-                   Faces) or delete them."
+                   (a click picks a face), then split them off (Edit → Split Off Selected) \
+                   or delete them."
                 .into(),
             why_not,
             ..CommandAction::new("Select hidden faces")
@@ -221,7 +221,7 @@ impl Panel for ShellPanel {
                         _ => {
                             "Moves the selected faces to a new mesh layer, so the outer shell and \
                              the inside can be exported separately (also Edit → Split Off \
-                             Selected Faces). Undo puts them back."
+                             Selected). Undo puts them back."
                         }
                     });
                 if split.clicked() {

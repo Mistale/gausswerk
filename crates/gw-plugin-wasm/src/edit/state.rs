@@ -42,7 +42,9 @@ impl Labeled {
 /// The bytes `edit`'s lists and text hold.
 fn bytes(edit: &Edit) -> usize {
     match edit {
-        Edit::Select { splats, .. } | Edit::SetStates { splats, .. } => splats_bytes(splats),
+        Edit::Select { splats, .. }
+        | Edit::SetStates { splats, .. }
+        | Edit::SplitOffSplats { splats } => splats_bytes(splats),
         Edit::SetSplats { splats, values } => {
             let lists = [
                 optional(&values.positions),

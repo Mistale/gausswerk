@@ -99,6 +99,7 @@ impl Preview {
             | Edit::SetStates { .. }
             | Edit::SetFaceStates { .. }
             | Edit::SplitOffFaces { .. }
+            | Edit::SplitOffSplats { .. }
             | Edit::SetSplats { .. }
             | Edit::RewriteSplats { .. }
             | Edit::AddLayer { .. }

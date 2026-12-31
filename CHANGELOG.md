@@ -8,6 +8,12 @@ only.
 
 ## Unreleased
 
+### Added
+
+- **Split Off Selected** (J) moves the selected splats to a layer of their own, as it did mesh faces, in
+  one step instead of Cut and Paste. The new layer keeps the old one's placement, color and light
+  settings. It's in the selection bar, the Edit menu and the right-click menu.
+
 ### Changed
 
 - **Separate shows what a stroke takes in**, while you paint it and after: the splats it uses are
@@ -27,11 +33,13 @@ only.
   which no selection has. `PaintPreview::marked` shows what a stroke hits the same way.
 - Sandboxed plugins (contract 0.3.1) mark splats too: `app-control.show-splat-tint` with a `tint-look`,
   and `hit-preview.set-look` for a stroke. Plugins built for 0.3.0 load as before.
+- `Edit::SplitOffSplats` moves splats to a layer of their own, and `editing.split-off-splats` does for
+  sandboxed plugins (contract 0.3.1).
 - `Tool::works_on_hits` keeps a finished stroke's preview shown while the tool works on its hits.
 - **Breaking: `gw_core::paint::PaintPreview` has a new field, `look`**: build one with
   `..PaintPreview::new(paint)`, as its docs say, and it's `None`.
-- **Breaking: `ToolAction` gains `TintSplats`**: only code that matches on `ToolAction` needs a new
-  arm.
+- **Breaking: `ToolAction` gains `TintSplats`, and `Edit` `SplitOffSplats`**: only code that matches on
+  them needs a new arm.
 
 ## 0.9.0 (2026-12-30)
 

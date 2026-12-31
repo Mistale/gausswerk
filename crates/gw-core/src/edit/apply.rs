@@ -20,6 +20,7 @@ use crate::scene_setup::{SceneMove, SetLayerTransforms};
 use crate::set_splats::SetSplats;
 use crate::sh_bands::ReduceShBands;
 use crate::soft::SoftField;
+use crate::split_off::split_off_splats_where;
 use crate::transform::transform_command_soft;
 use crate::{
     AddLayer, Batch, Command, Document, Layer, MergeLayer, RemoveLayer, SelectionChange,
@@ -120,6 +121,10 @@ fn make(doc: &Document, name: &str, edit: Edit) -> Made {
             faces.check(doc)?;
             let target = |placed: &Placed<'_>| faces.words(doc, placed);
             boxed(faces::split_off_faces_where(name, doc, target))
+        }
+        Edit::SplitOffSplats { splats } => {
+            let members = Members::of(doc, &splats)?;
+            split_off_splats_where(name, doc, |i| members.contains(doc, i))?
         }
         Edit::SetSplats { splats, values } => boxed(SetSplats::new(name, doc, &splats, values)?),
         Edit::RewriteSplats { splats, values } => {

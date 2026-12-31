@@ -17,7 +17,9 @@ impl Edit {
     fn collect_highest(&self, layer: &mut Option<usize>, splat: &mut Option<u32>) {
         let mut name_layer = |l: usize| *layer = Some(layer.map_or(l, |h: usize| h.max(l)));
         match self {
-            Self::Select { splats, .. } | Self::SetStates { splats, .. } => match splats {
+            Self::Select { splats, .. }
+            | Self::SetStates { splats, .. }
+            | Self::SplitOffSplats { splats } => match splats {
                 Splats::Indices(indices) => {
                     if let Some(&max) = indices.iter().max() {
                         *splat = Some(splat.map_or(max, |h| h.max(max)));

@@ -48,6 +48,7 @@ The `editing` functions make the same edits a compiled-in plugin can (`edits.rs`
 | Which splats are hidden, locked or deleted | `change-states` |
 | Splats' values | `set-splats`, `merge-splats`, `paint-splats` |
 | Where the selection is | `move-selection`, `commit-transform` (with the user's soft selection), `deform` |
+| Which layer splats are in | `split-off-splats`, to one of their own |
 | Layers | `add-layer`, `duplicate-layer`, `move-layer`, `merge-layer`, `remove-layer` |
 | A layer's settings | `set-layer-visible`, `set-layer-name`, `set-layer-transform`, `set-layer-setting` |
 | A layer's crop | `set-layer-crop` (made with `make-crop-volume`), `apply-crop` |

@@ -182,7 +182,8 @@ fn states_of(splats: Splats, faces: Faces, change: StateChange) -> Edit {
 }
 
 /// A selection bar button. They come in this order, before other plugins'
-/// (order 0): hide, lock and delete, then invert and select none.
+/// (order 0): hide, lock and delete, then as icons alone, which keeps the bar
+/// narrow enough for a small window, split off, invert and select none.
 fn bar(icon: &'static str, label: &'static str, order: i32) -> Option<BarButton<'static>> {
     Some(BarButton {
         label,
@@ -241,7 +242,7 @@ fn delete_commands() -> Vec<EditCommand> {
         // Backspace is what a Mac's delete key sends.
         EditCommand {
             shortcuts: &["delete", "backspace"],
-            bar: bar("trash", "Delete", -3),
+            bar: bar("trash", "Delete", -4),
             applies: has_selection,
             why_not: NO_SELECTION,
             ..EditCommand::new(
@@ -256,19 +257,28 @@ fn delete_commands() -> Vec<EditCommand> {
                 },
             )
         },
+        // J as in Photoshop, whose Ctrl+Shift+J cuts the selection to a new layer: browsers
+        // keep that one for themselves. The id says faces only, but recipes name it.
         EditCommand {
-            applies: |input| input.face_counts().selected > 0,
-            why_not: "Select some mesh faces first.",
+            shortcuts: &["j"],
+            bar: bar("stack-plus", "", -3),
+            applies: has_selection,
+            why_not: NO_SELECTION,
             ..EditCommand::new(
-                ("split-off-selected-faces", "Split Off Selected Faces"),
-                "Moves the selected mesh faces to a new layer of their own.",
+                ("split-off-selected-faces", "Split Off Selected"),
+                "Moves the selected splats and faces to a new layer of their own.",
                 ("delete", 210),
                 || {
                     (
-                        "Split Off Selected Faces",
-                        Edit::SplitOffFaces {
-                            faces: Faces::Selected,
-                        },
+                        "Split Off",
+                        Edit::Batch(vec![
+                            Edit::SplitOffSplats {
+                                splats: Splats::Selected,
+                            },
+                            Edit::SplitOffFaces {
+                                faces: Faces::Selected,
+                            },
+                        ]),
                     )
                 },
             )
@@ -280,7 +290,7 @@ fn hide_commands() -> Vec<EditCommand> {
     vec![
         EditCommand {
             shortcuts: &["h"],
-            bar: bar("eye-slash", "Hide", -5),
+            bar: bar("eye-slash", "Hide", -6),
             applies: has_selection,
             why_not: NO_SELECTION,
             ..EditCommand::new(
@@ -332,7 +342,7 @@ fn lock_commands() -> Vec<EditCommand> {
     vec![
         EditCommand {
             shortcuts: &["l"],
-            bar: bar("lock-simple", "Lock", -4),
+            bar: bar("lock-simple", "Lock", -5),
             applies: has_selection,
             why_not: NO_SELECTION,
             ..EditCommand::new(

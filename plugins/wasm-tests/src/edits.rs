@@ -4,7 +4,7 @@
 use gausswerk_plugin::editing::{
     NewLayer, Paint, StateChange, add_layer, change_states, deform, duplicate_layer,
     make_crop_volume, merge_splats, move_scene, open_step, paint_splats, reduce_sh, set_layer_name,
-    set_layer_setting, set_layer_transform, set_splats, set_units, set_up_axis,
+    set_layer_setting, set_layer_transform, set_splats, set_units, set_up_axis, split_off_splats,
 };
 use gausswerk_plugin::host::SettingValue;
 use gausswerk_plugin::prelude::*;
@@ -64,6 +64,14 @@ pub(crate) fn delete_then_select() -> Result<(), String> {
         SelectionMode::Add,
         "Select Three",
     )
+}
+
+/// Moves splats 1 and 2 to a layer of their own, then asks for a layer's that
+/// isn't there: the error is the status.
+pub(crate) fn split_off() -> Result<(), String> {
+    split_off_splats(&SplatSet::Indices(vec![1, 2]), "Split Off")?;
+    let nowhere = split_off_splats(&SplatSet::Layer(9), "Split Off").unwrap_err();
+    app_control::status(&nowhere)
 }
 
 /// Renames layer 0, moves it, turns its hue, keeps it from casting contact

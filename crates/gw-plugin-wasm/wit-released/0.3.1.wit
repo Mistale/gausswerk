@@ -2033,6 +2033,9 @@ interface editing {
     // Moves the faces that can be selected among `faces` to a new layer per
     // layer that has some, in the same place with the same settings.
     split-off-faces: func(faces: face-set, label: string) -> result<_, string>;
+    // `split-off-faces` for splats. The new layers have no crop: their
+    // splats are all inside it.
+    split-off-splats: func(splats: splat-set, label: string) -> result<_, string>;
     // Sets data of the splats at `indices`: each list in `values` is either
     // empty (kept as it is) or has the values of every splat at `indices`,
     // in that order, as `document` reads them (positions and rotations in

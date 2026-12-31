@@ -28,6 +28,7 @@ pub mod scene_setup;
 mod set_splats;
 pub mod sh_bands;
 pub mod soft;
+mod split_off;
 mod tint;
 mod tint_look;
 pub mod transform;

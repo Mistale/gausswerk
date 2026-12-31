@@ -39,6 +39,12 @@ const ITEMS: &[(&str, &str, &str, &str)] = &[
         "Deletes splats 3 and 4, then selects 3 to 5.",
     ),
     (
+        "split-off",
+        "Split Off Two",
+        EDIT,
+        "Moves splats 1 and 2 to a layer of their own.",
+    ),
+    (
         "layer-edits",
         "Edit Layers",
         EDIT,
@@ -221,6 +227,7 @@ pub(crate) fn run(id: &str, doc: &Document) -> Result<(), String> {
         "soften-here" => edits::soften(doc),
         "bad-edit" => edits::bad_edit(),
         "delete-select" => edits::delete_then_select(),
+        "split-off" => edits::split_off(),
         "layer-edits" => edits::layer_edits(doc),
         "merge-two" => edits::merge_two(doc),
         "add-cropped" => edits::add_cropped(doc),

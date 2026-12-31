@@ -123,8 +123,6 @@ Docs: `docs/plugins/`.
 
 ### Linked selection
 
-- Split Off Selected for splats too, in the selection bar, so what Separate or any other
-  tool selects can go to a layer of its own.
 - Attributes from the neighbour graph in Select by Attributes: island size (floaters are
   small islands) and distance from the selection through touching splats. The graph
   then moves from `gw-plugin-linked` to a crate in `crates/ops/`.

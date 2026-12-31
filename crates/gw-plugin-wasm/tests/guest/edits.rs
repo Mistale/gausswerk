@@ -214,6 +214,12 @@ fn edits_are_made_in_order_and_checked_first() {
     assert_eq!(doc.state_counts().deleted, 0);
     assert_eq!(doc.selected_count(), 0);
 
+    let (done, status) = edit_in_app(&mut registry, "Split Off Two", &mut doc);
+    assert_eq!(status.as_deref(), Some("no layer 9"));
+    assert_eq!(doc.layer_of()[..4], [0, 1, 1, 0]);
+    undo(done, &mut doc);
+    assert_eq!(doc.layers().len(), 1);
+
     let (done, status) = edit_in_app(&mut registry, "Bad Edit", &mut doc);
     assert_eq!(done.done_names().count(), 0);
     let status = status.unwrap();

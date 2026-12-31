@@ -90,7 +90,7 @@ or open Help → Controls for every shortcut.
 | **Grow Selection** | + | Adds the splats touching the selection. |
 | **Shrink Selection** | − | Deselects the selected splats that touch unselected ones. |
 | **Delete Selected** | Delete | Deletes the selected splats and faces. |
-| **Split Off Selected Faces** |  | Moves the selected mesh faces to a new layer of their own. |
+| **Split Off Selected** | J | Moves the selected splats and faces to a new layer of their own. |
 | **Hide Selected** | H | Hides the selected splats and faces. |
 | **Hide Unselected** | Shift+H | Hides the active layer's splats and faces that aren't selected. |
 | **Unhide All** | Alt+H | Shows the active layer's hidden splats and faces again. |

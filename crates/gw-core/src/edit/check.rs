@@ -68,6 +68,7 @@ impl Edit {
             | Self::SetStates { .. }
             | Self::SetFaceStates { .. }
             | Self::SplitOffFaces { .. }
+            | Self::SplitOffSplats { .. }
             | Self::DuplicateLayer { .. }
             | Self::RemoveLayer { .. }
             | Self::MoveLayer { .. }

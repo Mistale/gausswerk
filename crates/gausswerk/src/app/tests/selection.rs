@@ -437,6 +437,32 @@ fn selection_bar_and_right_click_menu() {
     assert_eq!(bar_shown(&harness), selected(&harness) > 0);
 }
 
+/// The selection bar's Split Off moves the selected splats to a layer of
+/// their own, the active one then, with nothing selected.
+#[test]
+fn the_selection_bar_splits_the_selection_off() {
+    let mut harness = or_skip!(harness_with(grid_cloud()));
+    run_from_palette(&mut harness, "bs");
+    let (a, b) = (glam::vec3(0.2, 0.2, 0.0), glam::vec3(0.9, 0.9, 0.0));
+    let (pa, pb) = (screen_pos(&harness, a), screen_pos(&harness, b));
+    drag(&mut harness, pa.min(pb), pa.max(pb));
+    harness.run_steps(2);
+    let patch = selected(&harness);
+    assert!(patch > 0);
+    shot(&mut harness, "selection_bar_split_off");
+    harness.get_by_label(icons::STACK_PLUS).click();
+    harness.run_steps(2);
+    let doc = harness.state().session.document().expect("a scene");
+    let moved = doc.layer_of().iter().filter(|&&l| l == 1).count();
+    assert_eq!((doc.layers().len(), doc.active_layer()), (2, 1));
+    assert_eq!((moved, doc.state_counts().deleted), (patch, 0));
+    assert_eq!(selected(&harness), 0);
+    assert!(
+        harness.query_by_label(icons::STACK_PLUS).is_none(),
+        "no bar"
+    );
+}
+
 /// Selection timing on a real scene:
 /// `GAUSSWERK_TEST_PLY=scene.ply cargo test --release -p gausswerk -- --ignored --nocapture large_scene_selection_timing`
 #[test]

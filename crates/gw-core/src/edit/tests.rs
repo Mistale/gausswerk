@@ -523,6 +523,9 @@ fn random_edit(rng: &mut Rng, doc: &Document, kind: &str) -> Edit {
         "SplitOffFaces" => Edit::SplitOffFaces {
             faces: faces(rng, doc),
         },
+        "SplitOffSplats" => Edit::SplitOffSplats {
+            splats: splats(rng, doc),
+        },
         "SetSplats" => set_splats(rng, doc),
         "MoveSelection" => Edit::MoveSelection {
             delta: Mat4::from_rotation_translation(
