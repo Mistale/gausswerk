@@ -9,9 +9,11 @@
 //! `SURFACE_ALPHA` opaque) are drawn into orthographic depth maps looking
 //! down from that direction, over a region around the casters. Then:
 //!
-//! - Splats get the occlusion casters add (`contact_shadows.wgsl`): a direction counts if
-//!   the sky is open past the splats, and is lost if a caster is in the way.
-//!   Their own occlusion by other splats is in the capture already.
+//! - Splats get the occlusion that what they weren't captured with adds
+//!   (`contact_shadows.wgsl`): a direction counts if the sky is open past
+//!   what they were captured with (the captured layers, or an added layer
+//!   itself), whose occlusion is in their colors already, and is lost if
+//!   anything else is in the way.
 //! - Meshes get the occlusion by everything: their shader (`sky_visibility`
 //!   in `pbr.wgsl`) samples the maps of meshes and splats merged, which are
 //!   kept in a texture array, and darkens the environment light.
@@ -32,6 +34,8 @@ use super::frame::FrameBindings;
 use super::shadows::draw_casters;
 use super::sun::SplatKey;
 use super::{MeshDraw, SceneFrame, SceneRenderer};
+use crate::selection::SURFACE_IDS_FORMAT;
+use crate::splat::contact_shadows::OccluderTargets;
 use crate::splat::{self, ContactShadowBatch, FrameParams, GpuSplats, SkyView, SplatRenderer};
 
 /// Sky directions sampled.
@@ -46,7 +50,7 @@ const MAP_SIZE: u32 = 512;
 /// The kept maps. Their range is a few dozen meters at most, which 16 bits
 /// resolve to about a millimeter.
 const MAP_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
-/// The per-batch maps of meshes alone and splats alone.
+/// The per-batch maps of meshes, captured splats and added splats, each alone.
 const TEMP_FORMAT: wgpu::TextureFormat = splat::OCCLUDER_FORMAT;
 /// The maps cover the casters' bounds grown by this many times their size
 /// (the radius around them) on every side, so the ground around them gets
@@ -109,7 +113,7 @@ struct ContactShadowKey {
     splats: Option<SplatKey>,
 }
 
-/// A depth texture array, with a view of each layer and of all of them.
+/// A texture array, with a view of each layer and of all of them.
 struct Maps {
     layers: Vec<wgpu::TextureView>,
     array: wgpu::TextureView,
@@ -149,10 +153,13 @@ impl Maps {
     }
 }
 
-/// The GPU side, made when contact shadows are first used (about 70 MB).
+/// The GPU side, made when contact shadows are first used (about 80 MB).
 struct ContactShadowGpu {
     mesh_temp: Maps,
     splat_temp: Maps,
+    added_temp: Maps,
+    /// The splat at each texel of `added_temp`.
+    added_ids: Maps,
     /// One set is shown, the other worked on.
     maps: [Maps; 2],
     shown: usize,
@@ -161,8 +168,8 @@ struct ContactShadowGpu {
     draws: wgpu::Buffer,
     draw_group: wgpu::BindGroup,
     merge_pipeline: wgpu::RenderPipeline,
-    /// Per direction of a batch: its mesh and splat maps, to merge.
-    merge_groups: Vec<wgpu::BindGroup>,
+    /// Per direction of a batch: its maps, to merge.
+    merge_groups: Vec<[wgpu::BindGroup; 3]>,
 }
 
 /// State of the contact shadows; part of [`SceneRenderer`].
@@ -496,33 +503,44 @@ impl SceneRenderer {
                 &self.contact_shadows.views,
             );
         }
-        let targets = &gpu.splat_temp.layers[..n];
         match splats {
-            Some((renderer, splats)) => renderer.draw_contact_occluders(
-                device,
-                queue,
-                encoder,
-                splats,
-                splat_frame,
-                &views,
-                targets,
-                &gpu.mesh_temp.layers[..n],
-                MAP_SIZE,
-            ),
+            Some((renderer, splats)) => {
+                let targets: Vec<_> = (0..n)
+                    .map(|j| OccluderTargets {
+                        captured: &gpu.splat_temp.layers[j],
+                        added: &gpu.added_temp.layers[j],
+                        added_ids: &gpu.added_ids.layers[j],
+                    })
+                    .collect();
+                renderer.draw_contact_occluders(
+                    device,
+                    queue,
+                    encoder,
+                    splats,
+                    splat_frame,
+                    &views,
+                    &targets,
+                    MAP_SIZE,
+                )
+            }
             None => {
-                for target in targets {
-                    depth_pass(encoder, "contact shadow splats", target);
+                for maps in [&gpu.splat_temp, &gpu.added_temp] {
+                    for target in &maps.layers[..n] {
+                        depth_pass(encoder, "contact shadow splats", target);
+                    }
                 }
             }
         }
 
-        // Both, kept for the mesh shader.
+        // All of them, kept for the mesh shader.
         let work = &gpu.maps[1 - gpu.shown];
         for j in 0..n {
             let mut pass = depth_pass(encoder, "contact shadow merge", &work.layers[first + j]);
             pass.set_pipeline(&gpu.merge_pipeline);
-            pass.set_bind_group(0, &gpu.merge_groups[j], &[]);
-            pass.draw(0..3, 0..1);
+            for group in &gpu.merge_groups[j] {
+                pass.set_bind_group(0, group, &[]);
+                pass.draw(0..3, 0..1);
+            }
         }
 
         let last = first + n == DIRECTIONS;
@@ -536,6 +554,8 @@ impl SceneRenderer {
                 last,
                 mesh_maps: &gpu.mesh_temp.array,
                 splat_maps: &gpu.splat_temp.array,
+                added_maps: &gpu.added_temp.array,
+                added_ids: &gpu.added_ids.array,
                 sampler: &self.shadow.sampler,
             };
             renderer.accumulate_contact_shadows(
@@ -599,6 +619,18 @@ impl SceneRenderer {
     fn contact_shadow_gpu(&self, device: &wgpu::Device) -> ContactShadowGpu {
         let mesh_temp = Maps::new(device, "contact shadow meshes", TEMP_FORMAT, BATCH as u32);
         let splat_temp = Maps::new(device, "contact shadow splats", TEMP_FORMAT, BATCH as u32);
+        let added_temp = Maps::new(
+            device,
+            "contact shadow added splats",
+            TEMP_FORMAT,
+            BATCH as u32,
+        );
+        let added_ids = Maps::new(
+            device,
+            "contact shadow added splat ids",
+            SURFACE_IDS_FORMAT,
+            BATCH as u32,
+        );
         let maps =
             [0, 1].map(|_| Maps::new(device, "contact shadow maps", MAP_FORMAT, DIRECTIONS as u32));
         let lights = (0..BATCH)
@@ -625,25 +657,15 @@ impl SceneRenderer {
         let merge_pipeline = merge_pipeline(device, MAP_FORMAT);
         let merge_groups = (0..BATCH)
             .map(|j| {
-                device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("contact shadow merge"),
-                    layout: &merge_pipeline.get_bind_group_layout(0),
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: wgpu::BindingResource::TextureView(&mesh_temp.layers[j]),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::TextureView(&splat_temp.layers[j]),
-                        },
-                    ],
-                })
+                [&mesh_temp, &splat_temp, &added_temp]
+                    .map(|maps| merge_group(device, &merge_pipeline, &maps.layers[j]))
             })
             .collect();
         ContactShadowGpu {
             mesh_temp,
             splat_temp,
+            added_temp,
+            added_ids,
             maps,
             shown: 0,
             lights,
@@ -655,8 +677,8 @@ impl SceneRenderer {
     }
 }
 
-/// Merges two depth maps into a `format` target (`sky_merge.wgsl`): each
-/// texel the nearer of the two. Its bind group takes the two maps.
+/// Merges depth maps into a cleared `format` target (`sky_merge.wgsl`): a
+/// draw per map ([`merge_group`]), each texel keeping the nearest.
 pub(super) fn merge_pipeline(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
@@ -678,7 +700,7 @@ pub(super) fn merge_pipeline(
         depth_stencil: Some(wgpu::DepthStencilState {
             format,
             depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::Always),
+            depth_compare: Some(wgpu::CompareFunction::Less),
             stencil: Default::default(),
             bias: Default::default(),
         }),
@@ -691,6 +713,22 @@ pub(super) fn merge_pipeline(
         }),
         multiview_mask: None,
         cache: None,
+    })
+}
+
+/// What a draw of [`merge_pipeline`]'s `pipeline` adds: `map`.
+pub(super) fn merge_group(
+    device: &wgpu::Device,
+    pipeline: &wgpu::RenderPipeline,
+    map: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("depth merge"),
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::TextureView(map),
+        }],
     })
 }
 

@@ -16,8 +16,6 @@ what's ready for a contributor, needs a device to try it on, or was asked for by
 ### Contact shadows
 
 - Map clusters for casters far apart: meshes, and splat layers that aren't part of the capture.
-- A splat layer split off and moved is shaded by itself too, which its colors have already: only what's
-  around it should count.
 - A high-quality stills mode.
 
 ### Relighting

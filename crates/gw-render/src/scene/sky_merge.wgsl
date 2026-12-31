@@ -1,9 +1,9 @@
-// Merges a depth map of the meshes and one of the splats into the one the
-// mesh shader samples (the nearer of the two): contact shadows' for each sky
-// direction, and other passes' sun and sky maps (`light_maps.rs`).
+// Draws a depth map over the target's, whose depth test keeps the nearer: the
+// maps of the meshes and of the splats become the one the mesh shader samples.
+// For contact shadows' sky directions, and other passes' sun and sky maps
+// (`light_maps.rs`).
 
-@group(0) @binding(0) var mesh_depth: texture_depth_2d;
-@group(0) @binding(1) var splat_depth: texture_depth_2d;
+@group(0) @binding(0) var depth: texture_depth_2d;
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
@@ -13,6 +13,5 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
 
 @fragment
 fn fs_main(@builtin(position) position: vec4<f32>) -> @builtin(frag_depth) f32 {
-    let p = vec2<i32>(position.xy);
-    return min(textureLoad(mesh_depth, p, 0), textureLoad(splat_depth, p, 0));
+    return textureLoad(depth, vec2<i32>(position.xy), 0);
 }

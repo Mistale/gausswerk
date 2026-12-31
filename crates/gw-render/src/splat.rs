@@ -141,6 +141,8 @@ pub struct SplatRenderer {
     surface_ids_pipeline: wgpu::RenderPipeline,
     /// Draws splats into a sky direction's depth map (contact shadows).
     occluder_pipeline: wgpu::RenderPipeline,
+    /// The same, and which splat each texel shows.
+    occluder_ids_pipeline: wgpu::RenderPipeline,
     /// Lists and shades splats for the contact shadows.
     contact_shadows: contact_shadows::ContactShadowPipelines,
     bind_group_layout: wgpu::BindGroupLayout,
@@ -378,8 +380,12 @@ impl SplatRenderer {
             COVER,
         );
 
-        let [surface_pipeline, surface_ids_pipeline, occluder_pipeline] =
-            nearest_pipelines(device, &layout, &shader);
+        let [
+            surface_pipeline,
+            surface_ids_pipeline,
+            occluder_pipeline,
+            occluder_ids_pipeline,
+        ] = nearest_pipelines(device, &layout, &shader);
 
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("splat uniforms"),
@@ -416,6 +422,7 @@ impl SplatRenderer {
             surface_pipeline,
             surface_ids_pipeline,
             occluder_pipeline,
+            occluder_ids_pipeline,
             contact_shadows: contact_shadows::ContactShadowPipelines::new(device),
             bind_group_layout,
             occluder_layout,

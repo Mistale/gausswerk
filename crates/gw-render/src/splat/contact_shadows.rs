@@ -16,6 +16,15 @@ pub(crate) const SOURCE: &str = concat!(
     include_str!("../contact_shadows.wgsl")
 );
 
+/// What [`SplatRenderer::draw_contact_occluders`] draws a view into.
+pub(crate) struct OccluderTargets<'a> {
+    /// Depth of the captured layers.
+    pub captured: &'a wgpu::TextureView,
+    /// Depth of the added ones, and the splat at each texel.
+    pub added: &'a wgpu::TextureView,
+    pub added_ids: &'a wgpu::TextureView,
+}
+
 /// Most directions [`SplatRenderer::accumulate_contact_shadows`] takes at once.
 pub(crate) const MAX_BATCH: usize = 4;
 
@@ -31,9 +40,13 @@ pub(crate) struct ContactShadowBatch<'a> {
     pub first: bool,
     /// Turn the sums into the darkening that's drawn.
     pub last: bool,
-    /// Depth arrays (a layer per view) of the meshes alone and the splats alone.
+    /// Depth arrays (a layer per view) of the meshes, of captured splat
+    /// layers and of added ones, each alone.
     pub mesh_maps: &'a wgpu::TextureView,
     pub splat_maps: &'a wgpu::TextureView,
+    pub added_maps: &'a wgpu::TextureView,
+    /// The splat at each texel of `added_maps`.
+    pub added_ids: &'a wgpu::TextureView,
     /// A comparison sampler (`LessEqual`).
     pub sampler: &'a wgpu::Sampler,
 }
@@ -325,10 +338,8 @@ impl SplatRenderer {
     }
 
     /// Records the listed splats' depth maps for `views` (at most
-    /// [`MAX_BATCH`]; targets `size` × `size`, [`super::OCCLUDER_FORMAT`]),
-    /// placed as `frame` places them: casting captured layers into
-    /// `splat_targets` (cleared first), casting added ones on top of what's
-    /// in `mesh_targets`.
+    /// [`MAX_BATCH`]), placed as `frame` places them, into `targets` (one
+    /// each, `size` × `size`, cleared first).
     #[expect(
         clippy::too_many_arguments,
         reason = "the GPU handles, the splats and their frame, then the maps' views and targets"
@@ -341,8 +352,7 @@ impl SplatRenderer {
         splats: &mut GpuSplats,
         frame: &FrameParams,
         views: &[SkyView],
-        splat_targets: &[wgpu::TextureView],
-        mesh_targets: &[wgpu::TextureView],
+        targets: &[OccluderTargets<'_>],
         size: u32,
     ) {
         let sh_words = splats.sh_words;
@@ -359,23 +369,16 @@ impl SplatRenderer {
             .layers
             .iter()
             .any(|l| l.visible && l.contact_shadows.casts && !l.contact_shadows.captured);
-        // Captured layers into the splats' maps; added ones (if any) into the
-        // meshes', on top of the meshes.
-        let mut passes: Vec<(f32, &SkyView, &wgpu::TextureView, wgpu::LoadOp<f32>)> = views
-            .iter()
-            .zip(splat_targets)
-            .map(|(v, t)| (1.0, v, t, wgpu::LoadOp::Clear(1.0)))
-            .collect();
-        if added {
-            passes.extend(
-                views
-                    .iter()
-                    .zip(mesh_targets)
-                    .map(|(v, t)| (2.0, v, t, wgpu::LoadOp::Load)),
-            );
-        }
-        for ((group, view, target, load), (uniforms_buffer, bind_group)) in
-            passes.into_iter().zip(&buffers.occluders)
+        // Which layers (`shade_as` in `splat.wgsl`), the view, the depth
+        // target and the one for the splats' indices.
+        let passes = views.iter().zip(targets).flat_map(|(view, t)| {
+            [
+                (1.0, view, t.captured, None),
+                (2.0, view, t.added, Some(t.added_ids)),
+            ]
+        });
+        for ((group, view, depth, ids), (uniforms_buffer, bind_group)) in
+            passes.zip(&buffers.occluders)
         {
             let uniforms = Uniforms {
                 view: view.view.to_cols_array_2d(),
@@ -399,13 +402,25 @@ impl SplatRenderer {
                 lattice,
             };
             queue.write_buffer(uniforms_buffer, 0, bytemuck::bytes_of(&uniforms));
+            let with_ids = ids.is_some();
+            let ids = ids.map(|view| {
+                Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })
+            });
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("splat contact shadow occluders"),
-                color_attachments: &[],
+                color_attachments: ids.as_slice(),
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: target,
+                    view: depth,
                     depth_ops: Some(wgpu::Operations {
-                        load,
+                        load: wgpu::LoadOp::Clear(1.0),
                         store: wgpu::StoreOp::Store,
                     }),
                     stencil_ops: None,
@@ -414,7 +429,13 @@ impl SplatRenderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.occluder_pipeline);
+            if with_ids && !added {
+                continue;
+            }
+            pass.set_pipeline(match with_ids {
+                true => &self.occluder_ids_pipeline,
+                false => &self.occluder_pipeline,
+            });
             pass.set_bind_group(0, bind_group, &[]);
             pass.set_bind_group(1, &self.no_occluder, &[]);
             pass.set_bind_group(2, &self.no_sun, &[]);
@@ -480,6 +501,14 @@ impl SplatRenderer {
                 buffer_entry(10, &buffers.candidates),
                 buffer_entry(11, &buffers.candidate_count),
                 buffer_entry(14, &buffers.cells),
+                wgpu::BindGroupEntry {
+                    binding: 15,
+                    resource: wgpu::BindingResource::TextureView(batch.added_maps),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 16,
+                    resource: wgpu::BindingResource::TextureView(batch.added_ids),
+                },
             ],
         });
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {

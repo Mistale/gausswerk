@@ -12,13 +12,13 @@
 // the capture's other splats half hide: each counts as much as it saw of the
 // sky, so splats that saw little take on the darkening around them.
 //
-// Captured splats have their occlusion by other captured splats baked in,
-// so only what meshes (and added splat layers, drawn into the mesh maps) add
-// counts: per direction, `seen` is whether the sky is open past the captured
-// splats, and the darkening is Σ w·seen·(1 − open past meshes) / (Σ w·seen +
-// bounce). Directions the captured splats block drop out of both sums; a
-// splat no mesh shades keeps exactly its color. Added splats are shaded like
-// meshes: by everything, every direction counting.
+// A splat's color has the occlusion by what it was captured with baked in:
+// for captured splats all captured layers, for those of an added layer that
+// layer. Only what everything else (meshes, the other splats) adds counts:
+// per direction, `seen` is whether the sky is open past what it was captured
+// with, and the darkening is Σ w·seen·(1 − open past the rest) / (Σ w·seen +
+// bounce). Directions the former blocks drop out of both sums, so a splat
+// that nothing else shades keeps exactly its color.
 //
 // `bounce` is the light a splat got from below the horizon (off the ground
 // and what's around), which no sky direction stands for and meshes above
@@ -55,10 +55,13 @@ struct ContactShadowParams {
 // Per splat, four to a word: the darkening × 255. Cleared before the last
 // batch; `pool` ORs in the listed splats' bytes.
 @group(0) @binding(6) var<storage, read_write> shade: array<atomic<u32>>;
-// This batch's depth maps of the meshes alone and of the splats alone.
+// This batch's depth maps of the meshes, of the captured splat layers and of
+// the added ones, each alone; and which splat each texel of the last shows.
 @group(0) @binding(7) var mesh_maps: texture_depth_2d_array;
 @group(0) @binding(8) var splat_maps: texture_depth_2d_array;
 @group(0) @binding(9) var map_sampler: sampler_comparison;
+@group(0) @binding(15) var added_maps: texture_depth_2d_array;
+@group(0) @binding(16) var added_ids: texture_2d_array<u32>;
 // The listed splats (in no particular order) and how many there are.
 @group(0) @binding(10) var<storage, read_write> candidates: array<u32>;
 @group(0) @binding(11) var<storage, read_write> candidate_count: atomic<u32>;
@@ -186,6 +189,34 @@ fn args() {
     indirect[6] = 1u;
 }
 
+// How much of the sky at `uv` of map `j` added layers block: x, layer `own`
+// where it's nearer the sky than depth `own_z`; y, the others where they're
+// nearer than `z`. Filtered as `map_sampler` does. Where several added
+// layers are in the way, the one nearest the sky counts.
+fn added_blocks(uv: vec2<f32>, j: u32, own: u32, own_z: f32, z: f32) -> vec2<f32> {
+    let size = vec2<i32>(textureDimensions(added_maps));
+    let at = uv * vec2<f32>(size) - 0.5;
+    let base = floor(at);
+    let t = at - base;
+    var blocks = vec2<f32>(0.0);
+    for (var k = 0u; k < 4u; k++) {
+        let o = vec2<u32>(k & 1u, k >> 1u);
+        let texel = clamp(vec2<i32>(base) + vec2<i32>(o), vec2<i32>(0), size - 1);
+        let depth = textureLoad(added_maps, texel, j, 0);
+        if depth >= max(own_z, z) {
+            continue;
+        }
+        let w = select(1.0 - t, t, o == vec2<u32>(1u));
+        let is_own = state_layer(state[textureLoad(added_ids, texel, j, 0).x]) == own;
+        if is_own && depth < own_z {
+            blocks.x += w.x * w.y;
+        } else if !is_own && depth < z {
+            blocks.y += w.x * w.y;
+        }
+    }
+    return blocks;
+}
+
 // Adds this batch to listed splat `slot`'s sums. After the last batch, its
 // second word holds its own darkening (0–255, or NOT_RECEIVING), and what it
 // lost and kept goes into the cells around it.
@@ -198,9 +229,8 @@ fn update(slot: u32, i: u32) {
     var placed: Placed;
     var contact = 0u;
     let receives = placed_splat(i, &placed, &contact) && (contact & CONTACT_RECEIVES) != 0u;
-    // Added splats (not captured) are drawn into the mesh maps, as meshes:
-    // they're in the way of themselves there.
     let captured = (contact & CONTACT_CAPTURED) != 0u;
+    let own_layer = state_layer(state[i]);
     if receives {
         axis = thinnest_axis(placed.cov);
         var open = f32(sum & 0xffffu) / SUM_SCALE;
@@ -215,20 +245,29 @@ fn update(slot: u32, i: u32) {
                 continue;
             }
             // The splat's own extent towards the sky, so neither it nor its
-            // neighbours on the same surface count as in the way.
+            // neighbours on the same surface count as in the way (nor
+            // captured splats that an added layer was cut out of).
             let extent = sqrt(max(dot(dir.xyz, placed.cov * dir.xyz), 0.0));
-            let splat_bias = (2.0 * extent + 2.0 * texel) * dir.w;
-            let mesh_bias = select(splat_bias, (0.5 * extent + 1.5 * texel) * dir.w, captured);
-            let past_splats = textureSampleCompareLevel(splat_maps, map_sampler, uv, j, p.z - splat_bias);
-            let past_meshes = textureSampleCompareLevel(mesh_maps, map_sampler, uv, j, p.z - mesh_bias);
+            let own_z = p.z - (2.0 * extent + 2.0 * texel) * dir.w;
+            // Meshes and added layers can be right on that surface.
+            let z = p.z - (0.5 * extent + 1.5 * texel) * dir.w;
+            // How open the sky is past what the splat was captured with, and
+            // past the rest.
+            var past_own = 1.0;
+            var past_rest = textureSampleCompareLevel(mesh_maps, map_sampler, uv, j, z);
+            if captured {
+                past_own = textureSampleCompareLevel(splat_maps, map_sampler, uv, j, own_z);
+                past_rest *= textureSampleCompareLevel(added_maps, map_sampler, uv, j, z);
+            } else {
+                let blocks = added_blocks(uv, j, own_layer, own_z, z);
+                past_own = 1.0 - blocks.x;
+                past_rest *= (1.0 - blocks.y) * textureSampleCompareLevel(splat_maps, map_sampler, uv, j, own_z);
+            }
             // Lambert's cosine for flat splats; round ones face every way.
             let w = mix(1.0, abs(dot(axis.xyz, dir.xyz)), axis.w);
-            open += w * past_splats * past_meshes;
+            open += w * past_own * past_rest;
+            seen += w * past_own;
             total += w;
-            // Captured splats: the directions captured splats block are
-            // in their colors already, so they don't count. Added ones
-            // lose those too.
-            seen += select(w, w * past_splats, captured);
         }
         sum = u32(round(open * SUM_SCALE)) | (u32(round(seen * SUM_SCALE)) << 16u);
         all = u32(round(total * SUM_SCALE));

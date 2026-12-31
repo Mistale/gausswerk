@@ -11,14 +11,15 @@ use crate::target::ViewportTarget;
 /// The pipelines keeping the nearest fragment: the surface image (the
 /// trainer's views), it with the splat at each pixel (depth-limited
 /// selection and previews), and a sky direction's depth map of the
-/// splats (depth only).
+/// splats, alone and with the splat at each texel.
 pub(super) fn nearest_pipelines(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     shader: &wgpu::ShaderModule,
-) -> [wgpu::RenderPipeline; 3] {
+) -> [wgpu::RenderPipeline; 4] {
     let surface = [SURFACE_FORMAT];
     let surface_ids = [SURFACE_FORMAT, SURFACE_IDS_FORMAT];
+    let ids = [SURFACE_IDS_FORMAT];
     [
         (
             "splat surface pipeline",
@@ -37,6 +38,12 @@ pub(super) fn nearest_pipelines(
             "fs_occluder",
             OCCLUDER_FORMAT,
             &[],
+        ),
+        (
+            "splat sky occluder and ids pipeline",
+            "fs_occluder_ids",
+            OCCLUDER_FORMAT,
+            &ids,
         ),
     ]
     .map(|(label, entry, depth, colors)| {

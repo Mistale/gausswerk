@@ -67,22 +67,26 @@ fn walls_under_eaves_keep_their_bounce_light() {
 
 /// Each splat's contact shadow darkening (0–255) once a run over
 /// `scenes` (seen as the contact shadow tests see them) is done.
-fn contact_shade(scenes: &[&MeshScene], cloud: &SplatCloud) -> Option<Vec<u8>> {
+fn contact_shade(
+    scenes: &[&MeshScene],
+    cloud: &SplatCloud,
+    layers: &TestLayers,
+    lighting: Lighting,
+) -> Option<Vec<u8>> {
     let (device, queue) = device()?;
     let mut scene = SceneRenderer::new(&device, &queue, FORMAT);
     scene.sync_meshes(&device, &queue, scenes.iter().copied(), &[]);
     let renderer = SplatRenderer::new(&device, FORMAT);
     let mut gpu = renderer.upload(&device, &queue, cloud).unwrap();
     let n = cloud.len();
-    gpu.write_state(
-        &queue,
-        &vec![SplatState::default(); n],
-        &vec![0; n],
-        &[0..n],
-    );
+    let layer_of = match layers.layer_of.is_empty() {
+        true => vec![0; n],
+        false => layers.layer_of.clone(),
+    };
+    gpu.write_state(&queue, &vec![SplatState::default(); n], &layer_of, &[0..n]);
     let mut draws = Vec::new();
     for s in scenes {
-        collect_draws(s, &LayerParams::default(), &mut draws);
+        collect_draws(s, &layers.mesh, &mut draws);
     }
     let proj = glam::camera::rh::proj::directx::perspective(1.2, 1.0, 0.1, 100.0);
     let frame = SceneFrame {
@@ -90,40 +94,14 @@ fn contact_shade(scenes: &[&MeshScene], cloud: &SplatCloud) -> Option<Vec<u8>> {
         proj,
         viewport_px: [SIZE as f32; 2],
         draws,
-        lighting: contact_lighting(true),
+        lighting,
         pick: None,
         highlights: Vec::new(),
         selection_color: crate::DEFAULT_SELECTION_COLOR,
         depth_range: None,
         geometry: Default::default(),
     };
-    let splat_frame = FrameParams {
-        view: Mat4::IDENTITY,
-        proj,
-        viewport_px: [SIZE as f32; 2],
-        max_sh_degree: 0,
-        mip_filter: false,
-        selection: None,
-        selection_preview: None,
-        tints: Default::default(),
-        tint_locked: false,
-        layers: vec![LayerParams::default()],
-        selection_transform: None,
-        selection_lattice: None,
-        selection_soft: None,
-        pick: None,
-        depth_range: None,
-        recolor: None,
-        tint_selected: true,
-        selection_color: crate::DEFAULT_SELECTION_COLOR,
-        only_selected: false,
-        rings: false,
-        mesh_occlusion: true,
-        exposure: 1.0,
-        relight: None,
-        grid_plane: None,
-        colors: None,
-    };
+    let splat_frame = splat_frame(proj, layers, 0, true);
     loop {
         let mut encoder = device.create_command_encoder(&Default::default());
         let busy = scene.update_contact_shadows(
@@ -165,7 +143,12 @@ fn contact_shadows_even_out_over_neighbours() {
     for r in ground.rotations.iter_mut().skip(1).step_by(2) {
         *r = [half.cos(), half.sin(), 0.0, 0.0];
     }
-    let Some(shade) = contact_shade(&[&wall], &ground) else {
+    let Some(shade) = contact_shade(
+        &[&wall],
+        &ground,
+        &TestLayers::default(),
+        contact_lighting(true),
+    ) else {
         eprintln!("no GPU adapter; skipping");
         return;
     };
@@ -364,6 +347,70 @@ fn added_splats_shade_a_capture_without_meshes() {
     assert!(
         (aside - aside_off).abs() < 2.0,
         "aside {aside}, without {aside_off}"
+    );
+}
+
+#[test]
+fn an_added_layer_does_not_shade_itself() {
+    // A splat shed (front, back and roof) added to captured ground. Half the
+    // sky above its front is behind it, but its colors have that already:
+    // only what stands around it darkens it.
+    let mut splats = SplatCloud::with_capacity(0, 0);
+    splat_sheet(&mut splats, 1, -2.0, [-3.0, 3.0], [-11.0, -5.0], 0.05);
+    let ground = 0..splats.len();
+    splat_sheet(&mut splats, 2, -7.0, [-1.0, 1.0], [-2.0, 0.0], 0.05);
+    let front = ground.end..splats.len();
+    splat_sheet(&mut splats, 2, -9.0, [-1.0, 1.0], [-2.0, 0.0], 0.05);
+    splat_sheet(&mut splats, 1, 0.0, [-1.0, 1.0], [-9.0, -7.0], 0.05);
+    let shed = ground.end..splats.len();
+    // A wall close to its front, of a layer to choose.
+    splat_sheet(&mut splats, 2, -6.5, [-1.0, 1.0], [-2.0, 1.0], 0.05);
+    let wall = shed.end..splats.len();
+
+    let added = contact_layer(true, true, false);
+    let shade = |scenes: &[&MeshScene], wall_layer: LayerParams| {
+        let layers = TestLayers {
+            splats: vec![LayerParams::default(), added.clone(), wall_layer],
+            layer_of: (0..splats.len())
+                .map(|i| (i >= shed.start) as u16 + (i >= wall.start) as u16)
+                .collect(),
+            ..Default::default()
+        };
+        let lighting = Lighting {
+            added_splats: Some((Vec3::new(-1.0, -2.0, -9.0), Vec3::new(1.0, 1.0, -6.5))),
+            ..contact_lighting(true)
+        };
+        contact_shade(scenes, &splats, &layers, lighting)
+    };
+    let mean = |shade: &[u8], of: &std::ops::Range<usize>| {
+        let sum: f32 = shade[of.clone()].iter().map(|&s| f32::from(s)).sum();
+        sum / of.len() as f32
+    };
+    let hidden = LayerParams {
+        visible: false,
+        ..Default::default()
+    };
+    let Some(alone) = shade(&[], hidden.clone()) else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let by_captured = shade(&[], LayerParams::default()).unwrap();
+    let by_added = shade(&[], added.clone()).unwrap();
+    let mesh_wall = quad(-1.0, 1.0, -2.0, 1.0, -6.5, Material::default());
+    let by_mesh = shade(&[&mesh_wall], hidden).unwrap();
+    let of_front = [&alone, &by_captured, &by_added, &by_mesh].map(|s| mean(s, &front));
+    let (of_shed, of_ground) = (mean(&alone, &shed), mean(&alone, &ground));
+    eprintln!("front {of_front:?}, shed alone {of_shed}, ground {of_ground}");
+    assert!(of_shed < 2.0, "the shed darkens itself: {of_shed}");
+    assert!(of_ground > 5.0, "the shed leaves the ground: {of_ground}");
+    // The wall shades it as much whatever it's made of.
+    let [_, others @ ..] = of_front;
+    assert!(others.iter().all(|&s| s > 40.0), "{of_front:?}");
+    assert!(
+        others
+            .iter()
+            .all(|&s| (s - others[2]).abs() < 0.15 * others[2]),
+        "{of_front:?}"
     );
 }
 

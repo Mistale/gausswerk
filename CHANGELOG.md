@@ -18,6 +18,7 @@ only.
 
 - **Contact shadows work between splat layers**, with no mesh in the scene: a layer with Part of the
   capture turned off (in its Light section), like a car split off and moved, shades the splats around it.
+  Such a layer is shaded by what's around it, but no longer by itself, which its colors have already.
 - **The Layers list scrolls to what becomes active**, and unfolds to it: the layer of a splat you click
   in the viewport, a new layer, a measurement or a crop volume.
 - **Separate shows what a stroke takes in**, while you paint it and after: the splats it uses are

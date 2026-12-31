@@ -1179,6 +1179,36 @@ const OCCLUDER_ALPHA: f32 = 0.05;
 // without sorting, and the noise averages out over the directions.
 @fragment
 fn fs_occluder(in: VsOut) -> @builtin(frag_depth) f32 {
+    let z = occluder_depth(in);
+    if z < 0.0 {
+        discard;
+    }
+    return z;
+}
+
+struct OccluderIdsOut {
+    // The splat's index; only means something where the depth isn't clear.
+    @location(0) id: u32,
+    @builtin(frag_depth) depth: f32,
+};
+
+// `fs_occluder`, and which splat the kept fragment is of: for added layers,
+// whose splats don't count as in the way of their own layer
+// (`contact_shadows.wgsl`).
+@fragment
+fn fs_occluder_ids(in: VsOut) -> OccluderIdsOut {
+    let z = occluder_depth(in);
+    if z < 0.0 {
+        discard;
+    }
+    var out: OccluderIdsOut;
+    out.id = in.id;
+    out.depth = z;
+    return out;
+}
+
+// The depth the occluder passes write for a fragment, -1 if it isn't kept.
+fn occluder_depth(in: VsOut) -> f32 {
     let r2 = dot(in.local, in.local);
     let z = in.depth * u.sky.y;
     let alpha = exp(-r2) * in.color.a;
@@ -1187,7 +1217,7 @@ fn fs_occluder(in: VsOut) -> @builtin(frag_depth) f32 {
     let chance = f32(h >> 8u) / 16777216.0;
     // Nearly invisible fragments (faint floaters) are left out.
     if r2 > 4.0 || alpha < OCCLUDER_ALPHA || alpha <= chance || z < 0.0 || z > 1.0 {
-        discard;
+        return -1.0;
     }
     return z;
 }

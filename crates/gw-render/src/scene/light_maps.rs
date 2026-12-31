@@ -9,7 +9,9 @@ use bytemuck::Zeroable;
 use glam::Vec3;
 use gw_core::mesh::Id;
 
-use super::contact_shadows::{MAX_DIRECTIONS, SkyUniform, depth_pass, merge_pipeline, sky_views};
+use super::contact_shadows::{
+    MAX_DIRECTIONS, SkyUniform, depth_pass, merge_group, merge_pipeline, sky_views,
+};
 use super::shading::DrawList;
 use super::shadows::{CasterPipelines, draw_casters};
 use super::{Lighting, MeshDraw, SceneRenderer};
@@ -248,21 +250,8 @@ impl SceneRenderer {
             } else {
                 &pipelines.merge
             };
-            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(maps.label),
-                layout: &merge.get_bind_group_layout(0),
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&mesh_map),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&splat_map),
-                    },
-                ],
-            });
-            (mesh_map, splat_map, merge, group)
+            let groups = [&mesh_map, &splat_map].map(|map| merge_group(device, merge, map));
+            (mesh_map, splat_map, merge, groups)
         });
         for (j, view) in maps.views.iter().enumerate() {
             let light = wgpu::util::DeviceExt::create_buffer_init(
@@ -291,7 +280,7 @@ impl SceneRenderer {
             // group and view can go once recorded.
             let mut encoder = device.create_command_encoder(&Default::default());
             match (&mut splats, &merged) {
-                (Some(s), Some((mesh_map, splat_map, merge, group))) => {
+                (Some(s), Some((mesh_map, splat_map, merge, groups))) => {
                     let mut pass = depth_pass(&mut encoder, maps.label, mesh_map);
                     self.draw_map_meshes(&mut pass, &self.shadow.pipelines, &light, casters);
                     drop(pass);
@@ -307,8 +296,10 @@ impl SceneRenderer {
                     );
                     let mut pass = depth_pass(&mut encoder, maps.label, &layer);
                     pass.set_pipeline(merge);
-                    pass.set_bind_group(0, group, &[]);
-                    pass.draw(0..3, 0..1);
+                    for group in groups {
+                        pass.set_bind_group(0, group, &[]);
+                        pass.draw(0..3, 0..1);
+                    }
                 }
                 _ => {
                     let mut pass = depth_pass(&mut encoder, maps.label, &layer);

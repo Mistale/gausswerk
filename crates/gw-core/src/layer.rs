@@ -70,14 +70,14 @@ impl Default for ColorAdjust {
 /// between meshes and splats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContactShadowSettings {
-    /// Blocks the sky for other layers (and itself).
+    /// Blocks the sky for other layers (a mesh layer: for itself too).
     pub casts: bool,
     /// Gets darker where something blocks its sky.
     pub receives: bool,
     /// Splat layers: captured together with what's around them, so how they
     /// shade each other is in their colors already and isn't added again.
     /// Turned off, the layer counts as added to the capture (like a mesh):
-    /// it shades captured splats, and is shaded by everything.
+    /// it shades captured splats, and is shaded by everything but itself.
     pub captured: bool,
 }
 
