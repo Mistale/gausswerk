@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Quat, Vec3};
 use rayon::prelude::*;
 
 use super::parts::{PreviewParts, triangles_where};
@@ -257,11 +257,16 @@ pub(crate) fn deselect_cut(
     })
 }
 
-/// The layer-space box around the shown faces of mesh layer `layer` (or only
-/// the selected ones), with a little room, so that a crop to it doesn't cut
-/// the faces that lie in its sides.
-pub(crate) fn fit_box(doc: &Snapshot, layer: usize, selected_only: bool) -> Option<(Vec3, Vec3)> {
-    let to_layer = doc.layer_matrix(layer).inverse();
+/// The box around the shown faces of mesh layer `layer` (or only the selected
+/// ones), with a little room, so that a crop to it doesn't cut the faces that
+/// lie in its sides: along the layer's axes turned by `turn`, in that frame.
+pub(crate) fn fit_box(
+    doc: &Snapshot,
+    layer: usize,
+    selected_only: bool,
+    turn: Quat,
+) -> Option<(Vec3, Vec3)> {
+    let to_turned = Mat4::from_quat(turn.inverse()) * doc.layer_matrix(layer).inverse();
     let mut points = Vec::new();
     for placed in doc.placed_primitives() {
         if placed.key.layer != layer {
@@ -269,7 +274,7 @@ pub(crate) fn fit_box(doc: &Snapshot, layer: usize, selected_only: bool) -> Opti
         }
         let selected = doc.faces().selected.get(&placed.key);
         let unshown = doc.unshown_faces(&placed).unwrap_or_default();
-        let m = to_layer * placed.matrix;
+        let m = to_turned * placed.matrix;
         let p = placed.primitive;
         for (t, corners) in p.indices.as_chunks::<3>().0.iter().enumerate() {
             let picked = !selected_only || selected.is_some_and(|s| s.contains(t));

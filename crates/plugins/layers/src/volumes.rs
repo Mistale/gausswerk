@@ -101,13 +101,13 @@ impl LayersPanel {
         let Some(mut crop) = doc.layers()[layer].crop.clone() else {
             return;
         };
-        let (Some(v), Some((lo, hi))) = (
-            crop.volumes.get_mut(volume),
-            gw_core::crop::fit_box(doc, layer, true),
-        ) else {
+        let Some(v) = crop.volumes.get_mut(volume) else {
             return;
         };
-        v.volume = gw_core::crop::CropVolume::around(v.shape, lo, hi).volume;
+        let Some(fitted) = gw_core::crop::fit_volume(doc, layer, v.shape, true) else {
+            return;
+        };
+        v.volume = fitted.volume;
         let change = LayerChange::Crop(Some(crop));
         Self::change_layer(ctx, layer, "Fit Crop Volume", change);
     }

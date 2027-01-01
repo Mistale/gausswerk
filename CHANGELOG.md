@@ -26,11 +26,16 @@ only.
   than the mesh. The panel's Sky occlusion checkbox is gone: turn contact shadows off to bake without them.
 - **Bake Lighting waits for contact shadows**: started right after a change, it left them out.
 - **Hidden faces of a mesh aren't solid** any more when you walk.
+- **New crop volumes are square to the scene's axes**, also in a layer that's been turned, as by Level. They were
+  square to the layer's own axes, so in a levelled scene they were as tilted as the capture had been. Fit to
+  selection squares a volume the same way.
 
 ### Plugin API
 
 - `LayerChange::Crop` and `Edit::ApplyCrop` take mesh layers, and so do `set-layer-crop`, `apply-crop` and
   `new-layer.set-crop` of sandboxed plugins. `Snapshot::unshown_faces` has the faces hidden or cut away.
+- `gw_core::crop::fit_volume` makes a crop volume around a layer or what's selected of it, square to the scene's
+  axes. `fit_box` goes along the layer's own.
 - **Breaking: `BakeRequest` has no `sky_occlusion` any more**: a bake has the contact shadows the scene shows.
   Remove the field where you set it. Sandboxed plugins aren't affected.
 - **Breaking: `ViewSettings` has a new field, `ghost_cut`** (what a crop cuts away shows as ghosts): build one

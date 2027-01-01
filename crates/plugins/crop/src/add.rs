@@ -4,7 +4,7 @@
 //! selected instead of splats or faces, and a cutting volume would otherwise
 //! hide selected splats, to show up selected again once it changes.
 
-use gw_core::crop::{Crop, CropShape, CropVolume, fit_box};
+use gw_core::crop::{Crop, CropShape, fit_volume};
 use gw_core::{Edit, LayerChange};
 use gw_plugin_api::{
     ActiveObject, EditorContext, Menu, MenuAbout, MenuItem, Role, egui, gw_core, icons,
@@ -25,11 +25,11 @@ impl MenuItem for AddCrop {
             description: "Adds a crop volume, which hides what's outside it until the cut is \
                           applied.",
             help: "Adds a crop volume, a box or a sphere, to the active layer. The first \
-                  goes around the selection or the layer and keeps what's inside it; more \
-                  of them cut away what's inside. Meshes are cut right at its surface, \
-                  splats are kept or cut whole. What's cut is only deleted once you apply \
-                  the cut: until then a volume can be moved, resized or removed, and cut \
-                  splats show as faint gray ghosts while one is active.",
+                  goes around the selection or the layer, square to the scene's axes, and \
+                  keeps what's inside it; more of them cut away what's inside. Meshes are \
+                  cut right at its surface, splats are kept or cut whole. What's cut is only \
+                  deleted once you apply the cut: until then a volume can be moved, resized \
+                  or removed, and cut splats show as faint gray ghosts while one is active.",
             keywords: &["trim", "cut", "clip", "bounds", "box", "crop volume"],
             why_disabled: "Make a layer active to crop it.",
             order: 500,
@@ -45,25 +45,26 @@ impl MenuItem for AddCrop {
     fn run(&mut self, ctx: &mut EditorContext<'_>) {
         let doc = ctx.document();
         let layer = doc.active_layer();
-        let selected = fit_box(doc, layer, true);
+        let fitted = |selected_only| fit_volume(doc, layer, CropShape::Box, selected_only);
+        let selected = fitted(true);
         let crop = doc.layers()[layer]
             .crop
             .clone()
             .filter(|c| !c.volumes.is_empty());
         let (crop, volume) = match crop {
             None => {
-                let Some((lo, hi)) = selected.or_else(|| fit_box(doc, layer, false)) else {
+                let Some(v) = selected.or_else(|| fitted(false)) else {
                     ctx.say("The layer shows nothing to crop");
                     return;
                 };
-                (Crop::around(CropShape::Box, lo, hi), 0)
+                (Crop::new(v), 0)
             }
             Some(mut crop) => {
                 // Around the selection, or half the size of the active
                 // volume (or the last); cutting, as further volumes mostly
                 // take away.
                 let mut v = match selected {
-                    Some((lo, hi)) => CropVolume::around(CropShape::Box, lo, hi),
+                    Some(v) => v,
                     None => {
                         let base = match ctx.active_object() {
                             ActiveObject::CropVolume { volume, .. } => volume,

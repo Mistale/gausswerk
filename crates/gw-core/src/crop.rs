@@ -7,7 +7,7 @@
 //! several boxes can trim a layer that no single box fits. Each volume can
 //! be turned off without losing it.
 
-use glam::Vec3;
+use glam::{EulerRot, Quat, Vec3};
 
 use crate::{Command, Document, SplatState, Trs};
 
@@ -159,18 +159,80 @@ impl Crop {
 /// The layer-space box around the bulk of layer `layer`'s splats (or only
 /// its selected ones), leaving out far-off floaters (see
 /// [`crate::bounds::bulk_box`]), or around all of a mesh layer's shown (or
-/// selected) faces: where a new crop starts.
+/// selected) faces. Along the layer's own axes: [`fit_volume`] is along the
+/// scene's.
 pub fn fit_box(doc: &Document, layer: usize, selected_only: bool) -> Option<(Vec3, Vec3)> {
-    if doc.layers()[layer].is_mesh() {
-        return crate::faces::fit_box(doc, layer, selected_only);
+    fit_turned_box(doc, layer, selected_only, Quat::IDENTITY)
+}
+
+/// A keeping volume of `shape` around what [`fit_box`] goes around: where a
+/// new crop starts. It's square to the scene's axes, however the layer is
+/// turned: a levelled capture's own axes are as tilted as it was. `None` if
+/// there's nothing to go around.
+///
+/// In a layer scaled unevenly along axes that aren't the scene's, a volume,
+/// which has no shear, can only come close to square.
+pub fn fit_volume(
+    doc: &Document,
+    layer: usize,
+    shape: CropShape,
+    selected_only: bool,
+) -> Option<CropVolume> {
+    let turn = scene_axes(&doc.layers()[layer].transform);
+    let (lo, hi) = fit_turned_box(doc, layer, selected_only, turn)?;
+    let mut v = CropVolume::around(shape, lo, hi);
+    v.volume.translation = turn * v.volume.translation;
+    v.volume.rotation = turn;
+    Some(v)
+}
+
+/// The rotation, in the space of a layer placed by `placed`, of a box square
+/// to the scene's axes. Of the 24 that give the same box, the one nearest to
+/// none: a layer that's upside down, or on its side, has its volumes unturned.
+fn scene_axes(placed: &Trs) -> Quat {
+    // Mirrored, the layer turns the other way about the axes that aren't.
+    let mirror = glam::Mat3::from_diagonal(placed.scale.signum());
+    let to_layer = glam::Mat3::from_quat(placed.rotation.inverse());
+    let turn = Quat::from_mat3(&(mirror * to_layer * mirror));
+    let quarter = |k: usize| k as f32 * std::f32::consts::FRAC_PI_2;
+    let nearest = (0..64)
+        .map(|k| {
+            let [x, y, z] = [k % 4, k / 4 % 4, k / 16].map(quarter);
+            turn * Quat::from_euler(EulerRot::XYZ, x, y, z)
+        })
+        .max_by(|a, b| a.w.abs().total_cmp(&b.w.abs()))
+        .unwrap_or(turn)
+        .normalize();
+    // Exactly none rather than a rounding error's worth, which the volume's
+    // fields would show as -0.0°.
+    if nearest.xyz().abs().max_element() < 1e-6 {
+        Quat::IDENTITY
+    } else if nearest.w < 0.0 {
+        // The same turn, as the quaternion near none.
+        -nearest
+    } else {
+        nearest
     }
+}
+
+/// [`fit_box`] along the layer's axes turned by `turn`, in that frame.
+fn fit_turned_box(
+    doc: &Document,
+    layer: usize,
+    selected_only: bool,
+    turn: Quat,
+) -> Option<(Vec3, Vec3)> {
+    if doc.layers()[layer].is_mesh() {
+        return crate::faces::fit_box(doc, layer, selected_only, turn);
+    }
+    let to_turned = turn.inverse();
     let points: Vec<Vec3> = (0..doc.states().len())
         .filter(|&i| {
             doc.layer_of()[i] as usize == layer
                 && !doc.states()[i].is_deleted()
                 && (!selected_only || doc.is_selected(i))
         })
-        .map(|i| Vec3::from(doc.splats().positions[i]))
+        .map(|i| to_turned * Vec3::from(doc.splats().positions[i]))
         .collect();
     crate::bounds::bulk_box(&points)
 }
@@ -272,6 +334,63 @@ mod tests {
         for z in [0.0, f32::NAN] {
             v.volume.scale.z = z;
             assert!(!v.is_valid(), "{z}");
+        }
+    }
+
+    /// Splats in a box that's square to the scene, in a layer turned, scaled
+    /// and mirrored in all kinds of ways: the volume fitted to them is that
+    /// box.
+    #[test]
+    fn a_volume_is_fitted_along_the_scenes_axes() {
+        let half = Vec3::new(3.0, 2.0, 1.0);
+        let middle = Vec3::new(5.0, -4.0, 2.0);
+        let tilted = Quat::from_euler(EulerRot::XYZ, 0.3, -0.5, 0.2);
+        let on_its_side = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+        let even = Vec3::splat(2.0);
+        for (rotation, scale, unturned) in [
+            (Quat::IDENTITY, even, true),
+            (Quat::from_rotation_z(std::f32::consts::PI), even, true),
+            (on_its_side, Vec3::new(1.0, 2.0, 3.0), true),
+            (tilted, even, false),
+            (tilted, Vec3::new(2.0, -2.0, 2.0), false),
+            (tilted * on_its_side, Vec3::new(-2.0, -2.0, 2.0), false),
+        ] {
+            let placed = Trs {
+                translation: Vec3::new(1.0, 2.0, 3.0),
+                rotation,
+                scale,
+            };
+            let to_layer = placed.matrix().inverse();
+            let mut cloud = SplatCloud::default();
+            for k in 0..8 {
+                let sign = |bit: u32| if k >> bit & 1 == 0 { -1.0 } else { 1.0 };
+                let corner = middle + half * Vec3::new(sign(0), sign(1), sign(2));
+                (cloud.positions).push(to_layer.transform_point3(corner).into());
+                cloud.scales.push([0.0; 3]);
+                cloud.rotations.push([1.0, 0.0, 0.0, 0.0]);
+                cloud.opacities.push(0.0);
+                cloud.sh_dc.push([0.0; 3]);
+            }
+            let mut doc = Document::new(cloud, "a");
+            doc.layer_mut(0).transform = placed;
+            let (lo, hi) = fit_box(&doc, 0, false).expect("splats");
+            let v = fit_volume(&doc, 0, CropShape::Box, false).expect("splats");
+            let world = placed.matrix() * v.volume.matrix();
+            let what = format!("{rotation} {scale}: {v:?} of {lo}..{hi}");
+            assert_eq!(v.volume.rotation == Quat::IDENTITY, unturned, "{what}");
+            // Each of its axes lies along one of the scene's.
+            let axes = Vec3::AXES.map(|a| world.transform_vector3(a).abs());
+            for a in axes {
+                assert!((a.max_element() - a.length()).abs() < 1e-4, "{what}");
+            }
+            // The bulk of eight corners is a little less than all of them.
+            let size = axes[0] + axes[1] + axes[2];
+            assert!(
+                (size / half - 1.0).abs().max_element() < 0.1,
+                "{what}: {size}"
+            );
+            let at = world.transform_point3(Vec3::ZERO);
+            assert!(at.abs_diff_eq(middle, 0.1), "{what}: at {at}");
         }
     }
 

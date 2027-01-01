@@ -145,12 +145,20 @@ fn mesh_crop_timing() {
 
 #[test]
 fn a_crop_fitted_to_a_mesh_cuts_nothing() {
-    let doc = doc(vec![grid(3, 0.0), grid(3, 1.0)]);
+    let mut doc = doc(vec![grid(3, 0.0), grid(3, 1.0)]);
     for shape in CropShape::ALL {
         let (lo, hi) = crate::crop::fit_box(&doc, 0, false).expect("faces");
         let crop = Crop::around(shape, lo, hi);
         assert_eq!(doc.faces_cut(0, &crop), 0, "{shape:?}");
         assert!(doc.cropped_faces(0, &crop).is_empty());
+    }
+    // Square to the scene in a turned layer, and around all of it there too.
+    let turn = glam::Quat::from_rotation_z(0.3) * glam::Quat::from_rotation_x(0.2);
+    doc.layer_mut(0).transform.rotation = turn;
+    for shape in CropShape::ALL {
+        let v = crate::crop::fit_volume(&doc, 0, shape, false).expect("faces");
+        assert!((turn * v.volume.rotation).abs_diff_eq(glam::Quat::IDENTITY, 1e-5));
+        assert_eq!(doc.faces_cut(0, &Crop::new(v)), 0, "{shape:?}");
     }
     assert!(
         crate::crop::fit_box(&doc, 0, true).is_none(),

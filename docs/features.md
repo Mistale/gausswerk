@@ -33,7 +33,7 @@ or open Help → Controls for every shortcut.
 
 | | Key | |
 |---|---|---|
-| **Crop** | C | Adds a crop volume, a box or a sphere, to the active layer. The first goes around the selection or the layer and keeps what's inside it; more of them cut away what's inside. Meshes are cut right at its surface, splats are kept or cut whole. What's cut is only deleted once you apply the cut: until then a volume can be moved, resized or removed, and cut splats show as faint gray ghosts while one is active. |
+| **Crop** | C | Adds a crop volume, a box or a sphere, to the active layer. The first goes around the selection or the layer, square to the scene's axes, and keeps what's inside it; more of them cut away what's inside. Meshes are cut right at its surface, splats are kept or cut whole. What's cut is only deleted once you apply the cut: until then a volume can be moved, resized or removed, and cut splats show as faint gray ghosts while one is active. |
 | **Fill Holes** |  | Patches holes in a selected, roughly flat surface, such as a floor or a wall, as a new layer. Only holes with surface all around them are filled, unless you choose to fill along the edges too. |
 | **Decimate** |  | Merges neighbouring splats down to the count or percentage you choose, while keeping the look. Refine then trains the splats that are left to look like the original. |
 

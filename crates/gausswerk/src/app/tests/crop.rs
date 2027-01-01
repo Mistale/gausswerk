@@ -286,6 +286,41 @@ fn a_cut_volume_fits_from_its_menu_and_hides_no_selection() {
     );
 }
 
+/// In a levelled scene, a new volume is square to the scene's axes, not to the
+/// tilted capture's own, and so is one fitted to the selection; a second one
+/// follows the first.
+#[test]
+fn volumes_are_square_to_the_scene_once_its_levelled() {
+    let mut harness = or_skip!(harness());
+    let floor = glam::Vec3::new(0.3, 1.0, 0.2).normalize();
+    let scene_move =
+        gw_core::scene_setup::SceneMove::level(floor, glam::Vec3::ZERO, glam::Vec3::Y, false);
+    make_edit(&mut harness, "Level", Edit::MoveScene { scene_move });
+    harness.run_steps(2);
+    let tilts = |harness: &Harness<'_, GausswerkApp>| -> Vec<f32> {
+        let layer = &doc(harness).layers()[0];
+        let volumes = &layer.crop.as_ref().expect("a crop").volumes;
+        let turned = |v: &gw_core::crop::CropVolume| layer.transform.rotation * v.volume.rotation;
+        volumes
+            .iter()
+            .map(|v| turned(v).angle_between(glam::Quat::IDENTITY))
+            .collect()
+    };
+    let square = |tilts: &[f32]| tilts.iter().all(|t| *t < 1e-2);
+    for count in 1..=2 {
+        key(&mut harness, Key::C, Modifiers::NONE);
+        harness.run_steps(2);
+        let tilts = tilts(&harness);
+        assert!(tilts.len() == count && square(&tilts), "{tilts:?}");
+    }
+    key(&mut harness, Key::A, Modifiers::COMMAND);
+    harness.step();
+    key(&mut harness, Key::C, Modifiers::NONE);
+    harness.run_steps(2);
+    let tilts = tilts(&harness);
+    assert!(tilts.len() == 3 && square(&tilts), "{tilts:?}");
+}
+
 /// While a volume is active, what the crop cuts away shows as ghosts, unless
 /// that's turned off in its section; with the layer active it's gone.
 #[test]
