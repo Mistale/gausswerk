@@ -453,6 +453,47 @@ fn a_mesh_layer_is_cropped_along_its_volumes() {
     assert_ne!(layer.crop, Some(whole));
 }
 
+/// A cropped mesh layer of several nodes unfolds to its volumes and its nodes.
+#[test]
+fn a_cropped_mesh_layers_row_has_its_volumes_and_nodes() {
+    let mut harness = or_skip!(harness());
+    let mut scene = red_quad(-1.2, -0.2, -0.5, 0.5, 0.5);
+    scene.append(
+        &red_quad(0.2, 1.2, -0.5, 0.5, 0.5),
+        glam::Mat4::IDENTITY,
+        glam::Mat3::IDENTITY,
+        1.0,
+    );
+    scene.nodes[0].name = "left".into();
+    scene.nodes[1].name = "right".into();
+    let layer = harness.state().mesh_layer("pair.glb", scene);
+    (harness.state_mut()).import_mesh_layer("pair.glb".into(), layer);
+    harness.step();
+    // Two volumes, as many as there are nodes.
+    for _ in 0..2 {
+        key(&mut harness, Key::C, Modifiers::NONE);
+        harness.run_steps(10);
+    }
+    let rows = [
+        "Crop box 1",
+        "Cut box 2",
+        "left 2 triangles",
+        "right 2 triangles",
+    ];
+    for row in rows {
+        assert!(
+            harness.query_all_by_label_contains(row).count() > 0,
+            "{row}"
+        );
+    }
+    harness.get_by_label("right 2 triangles").click();
+    harness.run_steps(2);
+    assert_eq!(
+        harness.state().session.shared.active_object,
+        Some(ActiveObject::Node { layer: 1, node: 1 })
+    );
+}
+
 /// Box-selects over the whole view; returns how many splats are selected.
 fn box_select_view(harness: &mut Harness<'_, GausswerkApp>) -> usize {
     let view = harness.state().viewport.rect;

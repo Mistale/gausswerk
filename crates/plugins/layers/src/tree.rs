@@ -149,7 +149,8 @@ impl LayersPanel {
             let ctx = &mut ctx.borrow_mut();
             if let Some(crop) = volumes {
                 for volume in 0..crop.volumes.len() {
-                    form.scope(volume, |form| {
+                    // Not by the number alone, which is a node's too.
+                    form.scope(format!("volume {volume}"), |form| {
                         volume_row(form, ctx, crop, (index, volume), shown);
                     });
                 }
