@@ -98,17 +98,9 @@ const KEYS: u32 = 1u + 3u * MAX_CANDIDATES;
 const PROJECT_MIP: u32 = 1u;
 const PROJECT_RINGS: u32 = 2u;
 
-// Squared distance of `v` in the metric where the ellipse with semi-axes s1
-// (along e1) and s2 (perpendicular) is the unit circle.
-fn ellipse_dist2(v: vec2<f32>, e1: vec2<f32>, s1: f32, s2: f32) -> f32 {
-    let e2 = vec2<f32>(e1.y, -e1.x);
-    let x = dot(v, e1) / s1;
-    let y = dot(v, e2) / s2;
-    return x * x + y * y;
-}
-
-// Minimum of `ellipse_dist2` over the segment a-b, relative to center `c`.
-// The distance is a quadratic in the segment parameter, minimized in closed form.
+// The least squared distance of the segment a-b from `c`, in the metric where
+// the ellipse with semi-axes s1 (along e1) and s2 (perpendicular) is the unit
+// circle: a quadratic in the segment's parameter, minimized in closed form.
 fn segment_ellipse_dist2(a: vec2<f32>, b: vec2<f32>, c: vec2<f32>, e1: vec2<f32>, s1: f32, s2: f32) -> f32 {
     let d0 = a - c;
     let e = b - a;

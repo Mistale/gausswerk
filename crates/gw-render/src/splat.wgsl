@@ -235,10 +235,6 @@ fn soft_level(c: vec3<i32>) -> f32 {
     return textureLoad(soft_field, c, 0).x;
 }
 
-fn splat_state(i: u32) -> u32 {
-    return state_flags(state[i]);
-}
-
 // How splat `i` is drawn with respect to the selection (`selection_look`).
 const LOOK_PLAIN: u32 = 0u;
 const LOOK_SELECTED: u32 = 1u;
