@@ -663,13 +663,12 @@ fn shade_as(idx: u32, colored: bool) -> Shaded {
     }
     if u.relight.params.x != 0.0 && layer_relit(layer) {
         // Relit splats are lit like meshes, in linear light, and shown like
-        // them (`display_color`: exposure, tone mapping, sRGB). Only the
-        // diffuse (base) color takes the new light; the view-dependent rest
-        // stays as captured.
-        let base = srgb_to_linear(clamp(colors.base, vec3<f32>(0.0), vec3<f32>(1.0)));
-        let seen = srgb_to_linear(rgb);
+        // them (`display_color`: exposure, tone mapping, sRGB). The whole color
+        // takes the new light, its view-dependent part too: on matte surfaces
+        // that's mostly how training shared the color out between the bands, and
+        // without light nothing shines.
         let gain = relight_gain(idx, placed.center, placed.cov, world_dir, layer.crops.z);
-        let linear = max(base * gain + seen - base, vec3<f32>(0.0)) * contact;
+        let linear = srgb_to_linear(rgb) * gain * contact;
         rgb = display_color(linear, max(u.occlusion.y, 0.0), u32(u.relight.params.w));
     } else if !layer_light_baked(layer) {
         // A layer with the scene's light baked in has its contact shadows

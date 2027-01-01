@@ -700,7 +700,7 @@ fn relight_lines(form: &mut Form, settings: &mut LightingSettings, warnings: &[R
         for w in warnings {
             form.warning(format!(
                 "{}: {:.0} % view-dependent (reflections, shiny surfaces): relit as matte, \
-                 highlights stay",
+                 highlights stay in place",
                 w.layer,
                 w.view_dependent * 100.0
             ))

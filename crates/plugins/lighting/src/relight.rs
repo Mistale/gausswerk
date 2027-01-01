@@ -1,7 +1,7 @@
 //! What relighting can't do well, measured on the splats so the UI can say
-//! so. Relighting treats every splat as a matte
-//! surface; splats whose color changes with the viewing angle (reflections,
-//! shiny materials) keep their captured highlights in place.
+//! so. Relighting treats every splat as a matte surface: splats whose color
+//! changes with the viewing angle (reflections, shiny materials) keep their
+//! captured highlights where they were, as bright as the light on the splat.
 
 use gw_core::attributes::view_dependence;
 use gw_core::encoding::sigmoid;

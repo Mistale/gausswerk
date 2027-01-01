@@ -18,6 +18,8 @@ only.
 
 ### Fixed
 
+- **Relit splats go dark with the light**: their view-dependent color stayed as captured, so with the lights turned
+  down, parts of a scene glowed in odd colors. It follows the light now, in Bake Lighting too.
 - **A mesh baked into splats keeps its contact shadow**: Splats from Mesh turns Part of the capture off for
   the layer it makes, so that it shades the captured splats around it as the mesh did. Meshes and relit
   splats can be baked in either order.

@@ -118,6 +118,39 @@ fn relit_splats_match_meshes_into_the_highlights() {
 }
 
 #[test]
+fn relit_splats_are_black_without_light() {
+    // Dark splats with a strong first SH band, as training leaves shadows.
+    let mut cloud = SplatCloud::with_capacity(0, 9);
+    splat_sheet(&mut cloud, 2, -6.0, [-2.0, 2.0], [-1.0, 1.0], 0.05);
+    cloud.sh_rest = gw_core::Rows::with_capacity(9, cloud.len());
+    for _ in 0..cloud.len() {
+        cloud
+            .sh_rest
+            .extend([0.0, -0.5, 0.0, 0.0, 0.3, 0.0, 0.0, -0.2, 0.0]);
+    }
+    let sky = environment::irradiance_sh(&default_sky());
+    let render = |intensity| {
+        let lighting = Lighting {
+            environment_intensity: intensity,
+            ..Default::default()
+        };
+        let layers = TestLayers {
+            relight: Some(crate::Relight::new(&lighting, &sky)),
+            ..Default::default()
+        };
+        let px = render_layers(&[], Some(&cloud), &layers, lighting, 1.2, 3)?;
+        Some(pixel(&px, 32, 32))
+    };
+    let Some(lit) = render(1.0) else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    assert!(luma(lit) > 40.0, "lit {lit:?}");
+    let dark = render(0.0).unwrap();
+    assert!(luma(dark) < 1.0, "without light {dark:?}");
+}
+
+#[test]
 fn relit_splats_shadow_meshes_from_the_sun() {
     let floor = floor(-6.0, 6.0, -14.0, -2.0, -2.0);
     let mut roof = SplatCloud::with_capacity(0, 0);

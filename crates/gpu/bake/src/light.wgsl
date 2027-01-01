@@ -79,10 +79,9 @@ fn light_direction(k: u32) -> vec4<f32> {
 
 // What `shade_as` shows of relit splat `idx` looked at along `dir` (from
 // the eye, in layer space) with the light `gain` of the side seen.
-fn light_display(idx: u32, layer: LayerGpu, dir: vec3<f32>, base: vec3<f32>, gain: vec3<f32>, contact: f32) -> vec3<f32> {
+fn light_display(idx: u32, layer: LayerGpu, dir: vec3<f32>, gain: vec3<f32>, contact: f32) -> vec3<f32> {
     let seen = srgb_to_linear(clamp(layer.color * eval_sh(idx, dir), vec3<f32>(0.0), vec3<f32>(1.0)));
-    let linear = max(base * gain + seen - base, vec3<f32>(0.0)) * contact;
-    return display_color(linear, max(u.occlusion.y, 0.0), u32(u.relight.params.w));
+    return display_color(seen * gain * contact, max(u.occlusion.y, 0.0), u32(u.relight.params.w));
 }
 
 @compute @workgroup_size(64)
@@ -135,7 +134,6 @@ fn cs_bake_light(@builtin(global_invocation_id) gid: vec3<u32>) {
         let dark = f32((contact_shade[idx / 4u] >> (8u * (idx % 4u))) & 0xffu) / 255.0;
         contact = 1.0 - u.sky.x * dark;
     }
-    let base = srgb_to_linear(clamp(layer.color * sh_coeff(sh_base(idx), 0u), vec3<f32>(0.0), vec3<f32>(1.0)));
 
     let directions = bake_light.range.z;
     let classes = bake_light.range.w;
@@ -150,8 +148,8 @@ fn cs_bake_light(@builtin(global_invocation_id) gid: vec3<u32>) {
         let front = frame * d.xyz;
         let back = frame * vec3<f32>(d.x, d.y, -d.z);
         // Fit around the base color 0.5 that SH colors are offset by.
-        let c = light_display(idx, layer, -front, base, gain_front, contact) - 0.5;
-        let c_back = light_display(idx, layer, -back, base, gain_back, contact) - 0.5;
+        let c = light_display(idx, layer, -front, gain_front, contact) - 0.5;
+        let c_back = light_display(idx, layer, -back, gain_back, contact) - 0.5;
         let row = table + 32u * k;
         for (var i = 0u; i < 16u; i++) {
             local[i] += c * light_fit[row + i] + c_back * light_fit[row + 16u + i];
