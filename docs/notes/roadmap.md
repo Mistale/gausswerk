@@ -25,8 +25,13 @@ what's ready for a contributor, needs a device to try it on, or was asked for by
 
 ### Relighting
 
-- Detect sunny captures. Luminance vs normal needs the normal's sign: try orienting by the
-  scene up, or outward from local centroids.
+- Sunny captures keep their shadows when relit. Two ways of taking them out were tried on a rendered
+  villa and dropped, as shadows stayed or came out overbright and tinted: dividing by one sun to sky
+  ratio per layer (the real one goes from a few times to over a hundred), and matching the colors of
+  the splats a sun's shadow map leaves dark to the sunlit ones around them. A next try would need the
+  captured light itself, such as training with a sun and a sky.
+- A sky dome of splats blocks the Scene's sun, and is in the bulk `scene_sphere` finds, so the sun's
+  shadow map spans it and is far too coarse: leave out splats far from everything.
 - Relit splats in "Capture from splats".
 - Bake Lighting: which side of a splat faces out where sky occlusion can't tell (a
   free-standing wall, a fence) costs a few percent where the sides are lit differently,
