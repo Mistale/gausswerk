@@ -3,6 +3,7 @@
 //! faces.
 
 use gw_plugin_api::gw_core::Snapshot;
+use gw_plugin_api::gw_core::bits::bit;
 use gw_plugin_api::gw_core::faces::{FaceFlag, FaceHits, PlacedPrimitive};
 use gw_plugin_api::gw_core::mesh::{Id, MeshScene, Primitive};
 
@@ -48,7 +49,7 @@ impl<'a> Flags<'a> {
             (self.hidden, FaceState::HIDDEN),
             (self.locked, FaceState::LOCKED),
         ] {
-            if words.get(t / 32).is_some_and(|w| w >> (t % 32) & 1 != 0) {
+            if bit(words, t) {
                 state |= flag;
             }
         }

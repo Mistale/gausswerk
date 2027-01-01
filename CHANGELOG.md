@@ -38,6 +38,8 @@ only.
   `new-layer.set-crop` of sandboxed plugins. `Snapshot::unshown_faces` has the faces hidden or cut away.
 - `gw_core::crop::fit_volume` makes a crop volume around a layer or what's selected of it, square to the scene's
   axes. `fit_box` goes along the layer's own.
+- `gw_core::bits` has what the sets of splats and faces that are bits in words (hits, masks, flags) are asked and
+  made with: `bit` and `words_where`.
 - **Breaking: `BakeRequest` has no `sky_occlusion` any more**: a bake has the contact shadows the scene shows.
   Remove the field where you set it. Sandboxed plugins aren't affected.
 - **Breaking: `ViewSettings` has a new field, `ghost_cut`** (what a crop cuts away shows as ghosts): build one

@@ -4,6 +4,7 @@
 
 use std::collections::hash_map::Entry;
 
+use gw_plugin_api::gw_core::bits::bit;
 use gw_plugin_api::gw_core::faces::FaceHits;
 use gw_plugin_api::gw_core::mesh::Primitive;
 use gw_plugin_api::gw_core::paint::FacePaint;
@@ -92,7 +93,7 @@ fn weights(primitive: &Primitive, words: &[u32]) -> Vec<f32> {
     let mut weights = vec![0.0; primitive.positions.len()];
     let triangles = primitive.indices.as_chunks::<3>().0;
     for (t, corners) in triangles.iter().enumerate() {
-        if words[t / 32] >> (t % 32) & 1 != 0 {
+        if bit(words, t) {
             corners.iter().for_each(|&v| weights[v as usize] = 1.0);
         }
     }

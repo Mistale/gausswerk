@@ -4,6 +4,7 @@
 mod meshes;
 
 use gw_plugin_api::glam;
+use gw_plugin_api::gw_core::bits::words_where;
 use gw_plugin_api::gw_core::crop::Crop;
 use gw_plugin_api::gw_core::encoding::{sh_dc_to_rgb, sigmoid};
 use gw_plugin_api::gw_core::faces::PlacedPrimitive;
@@ -344,11 +345,7 @@ pub(crate) fn span(start: u32, count: u32, len: usize) -> std::ops::Range<usize>
 
 /// Which of `span` are `on`: bit `k % 32` of word `k / 32` for its `k`th.
 fn mask(span: std::ops::Range<usize>, on: impl Fn(usize) -> bool) -> Vec<u32> {
-    let mut words = vec![0; span.len().div_ceil(32)];
-    for (k, i) in span.enumerate() {
-        words[k / 32] |= u32::from(on(i)) << (k % 32);
-    }
-    words
+    words_where(span.len(), |k| on(span.start + k))
 }
 
 impl Host for State {
@@ -714,15 +711,16 @@ pub(crate) fn layer_kind_name(meshes: bool) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use gw_plugin_api::gw_core::bits::bit;
+
     use super::*;
 
     #[test]
     fn a_mask_counts_from_the_span_s_start() {
         // Each multiple of 5 from 5 to 39: every fifth from the first.
         let words = mask(5..40, |i| i % 5 == 0);
-        let on = |k: usize| words[k / 32] >> (k % 32) & 1 != 0;
         assert_eq!(words.len(), 2);
-        assert!((0..64).all(|k| on(k) == (k < 35 && k % 5 == 0)));
+        assert!((0..64).all(|k| bit(&words, k) == (k < 35 && k % 5 == 0)));
         assert!(mask(7..7, |_| true).is_empty());
     }
 }

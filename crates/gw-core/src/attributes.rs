@@ -26,6 +26,7 @@ pub use self::similar::{Sample, Similarity};
 pub(crate) use self::values::Evaluator;
 pub use self::values::{SplatValues, view_dependence};
 use crate::Snapshot;
+use crate::bits::words_where;
 
 /// Rules a filter can hold (the GPU's uniform has room for this many).
 pub const MAX_RULES: usize = 16;
@@ -405,13 +406,9 @@ impl AttributeFilter {
     /// `i / 32`), computed on the CPU.
     pub fn hits(&self, doc: &Snapshot) -> Vec<u32> {
         let eval = Evaluator::new(doc, self.references);
-        let mut hits = vec![0u32; doc.states().len().div_ceil(32)];
-        for i in 0..doc.states().len() {
-            if doc.is_selectable(i) && self.matches(&eval.values(i)) {
-                hits[i / 32] |= 1 << (i % 32);
-            }
-        }
-        hits
+        words_where(doc.states().len(), |i| {
+            doc.is_selectable(i) && self.matches(&eval.values(i))
+        })
     }
 }
 

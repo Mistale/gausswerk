@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use glam::Mat4;
 
+use crate::bits::bit;
 use crate::mesh::{Id, Mesh, MeshScene, Primitive};
 use crate::{Batch, Command, Document, Snapshot};
 
@@ -539,10 +540,6 @@ pub fn marked_indices(primitive: &Primitive, words: &[u32]) -> Vec<u32> {
         }
     }
     out
-}
-
-fn bit(words: &[u32], i: usize) -> bool {
-    words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
 }
 
 #[cfg(test)]

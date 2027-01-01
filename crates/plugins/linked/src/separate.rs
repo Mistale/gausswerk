@@ -52,6 +52,7 @@ use std::sync::Arc;
 use glam::{DMat3, DVec3, Mat3, Vec3, Vec4};
 use gw_core::Snapshot;
 use gw_core::attributes::oklab;
+use gw_core::bits::words_where;
 use gw_core::encoding::sh_dc_to_rgb;
 use gw_core::maths::{median, symmetric_eigenvalues};
 use gw_core::progress::{Cancelled, Span};
@@ -485,13 +486,7 @@ impl Split {
     /// `i % 32` of word `i / 32`). Splats no stroke reaches are left out.
     pub fn object(&self) -> Vec<u32> {
         let object = Side::Object as u8 + 1;
-        let mut words = vec![0u32; self.side.len().div_ceil(32)];
-        for (i, &s) in self.side.iter().enumerate() {
-            if s == object {
-                words[i / 32] |= 1 << (i % 32);
-            }
-        }
-        words
+        words_where(self.side.len(), |i| self.side[i] == object)
     }
 }
 
@@ -525,11 +520,12 @@ fn units(graph: &Graph, features: &[Features]) -> [f32; 6] {
 #[cfg(test)]
 pub(crate) mod tests {
     use glam::Quat;
+    use gw_core::bits::bit;
     use gw_core::progress::Progress;
     use gw_core::{Document, SplatCloud};
 
     use super::*;
-    use crate::graph::{Touching, bit};
+    use crate::graph::Touching;
 
     /// A floor of flat splats a twentieth apart in z = 0, from -1 to 1, and a
     /// box of side 0.6 standing on its middle, made of flat splats on its

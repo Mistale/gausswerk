@@ -14,6 +14,7 @@ use glam::{Mat3, Vec3};
 use rayon::prelude::*;
 
 use super::Paint;
+use crate::bits::{bit, words_where};
 use crate::faces::{
     FaceFlag, FaceHits, Placed, PlacedPrimitive, PreviewParts, Replaced, carry_flags,
     triangles_where,
@@ -136,10 +137,7 @@ pub fn stroke_face_paints(doc: &Document, hits: &FaceHits, only_selected: bool) 
             (true, Some(s)) => Some(s.words.clone()),
             (true, None) => continue,
         };
-        let painted = |t: usize| {
-            let bit = |words: &[u32]| words.get(t / 32).is_some_and(|w| w >> (t % 32) & 1 != 0);
-            bit(hit) && only.as_deref().is_none_or(bit)
-        };
+        let painted = |t: usize| bit(hit, t) && only.as_ref().is_none_or(|only| bit(only, t));
         let p = placed.primitive;
         let mut weights = vec![0.0f32; p.positions.len()];
         for (t, tri) in p.indices.as_chunks::<3>().0.iter().enumerate() {
@@ -174,10 +172,7 @@ pub fn preview_paint(doc: &Document, paint: &Paint, faces: &[FacePaint]) -> Vec<
             let (placed, color) = (placed.get(&f.key)?, shown_color(doc, &f.key)?);
             let p = placed.primitive;
             let unshown = doc.unshown_faces(placed);
-            let shown = |t: usize| {
-                let words = unshown.as_ref();
-                words.is_none_or(|w| w.get(t / 32).is_none_or(|w| w >> (t % 32) & 1 == 0))
-            };
+            let shown = |t: usize| unshown.as_ref().is_none_or(|u| !bit(u, t));
             let painted = |v: u32| f.weights.get(v as usize).is_some_and(|&w| w > 0.0);
             let triangles = p.indices.as_chunks::<3>().0;
             // Faces on a painted corner change color, if only part way.
@@ -194,14 +189,8 @@ pub fn preview_paint(doc: &Document, paint: &Paint, faces: &[FacePaint]) -> Vec<
                 .map(|&v| f.weights.get(v).copied().unwrap_or(0.0))
                 .collect();
             let only = f.only.as_ref().map(|words| {
-                let marked = (0..triangles.len())
-                    .filter(|&t| in_patch[t])
-                    .map(|t| words.get(t / 32).is_some_and(|w| w >> (t % 32) & 1 != 0));
-                let mut out = vec![0u32; patch.triangle_count().div_ceil(32)];
-                for (t, _) in marked.enumerate().filter(|(_, m)| *m) {
-                    out[t / 32] |= 1 << (t % 32);
-                }
-                out
+                let of_patch: Vec<usize> = (0..triangles.len()).filter(|&t| in_patch[t]).collect();
+                words_where(of_patch.len(), |t| bit(words, of_patch[t]))
             });
             let paint_patch = FacePaint {
                 key: f.key,

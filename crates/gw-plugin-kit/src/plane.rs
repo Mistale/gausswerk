@@ -4,6 +4,7 @@
 
 use glam::{Mat3, Vec3};
 use gw_core::Snapshot;
+use gw_core::bits::bit;
 use gw_core::faces::PlacedPrimitive;
 use gw_core::scene_setup::flat_normal;
 pub use gw_maths::Plane;
@@ -147,7 +148,6 @@ fn faces_within(doc: &Snapshot, at: Vec3, radius: f32) -> Vec<Face> {
             continue;
         }
         let unshown = doc.unshown_faces(&placed).unwrap_or_default();
-        let shown = |t: usize| unshown.get(t / 32).is_none_or(|w| w >> (t % 32) & 1 == 0);
         // The box around the sphere, in the mesh's own space: most
         // triangles are ruled out there, before they're moved to the world's.
         let reach = Vec3::splat(radius);
@@ -156,7 +156,7 @@ fn faces_within(doc: &Snapshot, at: Vec3, radius: f32) -> Vec<Face> {
         let near = |(t, tri): (usize, &[u32; 3])| {
             let [a, b, c] = tri.map(|i| Vec3::from(p.positions[i as usize]));
             let apart = a.max(b).max(c).cmplt(lo) | a.min(b).min(c).cmpgt(hi);
-            if apart.any() || !shown(t) {
+            if apart.any() || bit(&unshown, t) {
                 return None;
             }
             let [a, b, c] = [a, b, c].map(|v| placed.matrix.transform_point3(v));

@@ -11,7 +11,8 @@ use glam::{Mat4, Quat, Vec3};
 use rayon::prelude::*;
 
 use super::parts::{PreviewParts, triangles_where};
-use super::{FaceChange, FaceFlag, Placed, PlacedPrimitive, bit};
+use super::{FaceChange, FaceFlag, Placed, PlacedPrimitive};
+use crate::bits::{bit, words_where};
 use crate::bounds::points_box;
 use crate::crop::Crop;
 use crate::crop::triangles::CutTriangles;
@@ -97,12 +98,7 @@ impl Snapshot {
 
 /// The faces of `placed` that `cut` leaves nothing of, as words.
 fn gone(cut: &CutTriangles<'_>, placed: &Placed<'_>) -> Vec<u32> {
-    let triangles = placed.primitive.triangle_count();
-    let mut words = vec![0u32; triangles.div_ceil(32)];
-    for t in (0..triangles).filter(|&t| cut.is_gone(t)) {
-        words[t / 32] |= 1 << (t % 32);
-    }
-    words
+    words_where(placed.primitive.triangle_count(), |t| cut.is_gone(t))
 }
 
 /// The bits set in either.
@@ -137,7 +133,7 @@ struct Replacement {
     node: usize,
     old: Id,
     new: Id,
-    /// For each triangle, the old one's it's (a part) of.
+    /// For each triangle, which of the old one's it's (a part) of.
     faces: Vec<u32>,
 }
 
@@ -211,15 +207,7 @@ pub(crate) fn apply_crop(doc: &Document, name: &str, layer: usize) -> Option<Box
                     primitive,
                 };
                 let bits = doc.faces().get(flag).get(&key(r.old))?;
-                let mut words = vec![0u32; r.faces.len().div_ceil(32)];
-                for (t, _) in r
-                    .faces
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, f)| bits.contains(**f as usize))
-                {
-                    words[t / 32] |= 1 << (t % 32);
-                }
+                let words = words_where(r.faces.len(), |t| bits.contains(r.faces[t] as usize));
                 Some((key(r.new), words))
             });
             flags.extend(boxed(FaceChange::new_primitives(name, flag, entries)));

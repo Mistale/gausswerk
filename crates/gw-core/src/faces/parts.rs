@@ -15,8 +15,9 @@ use glam::Mat4;
 use rayon::prelude::*;
 
 use super::geometry::{MoveClasses, Moves, moved_primitive, overlaps};
-use super::{FaceBits, PlacedPrimitive, bit};
+use super::{FaceBits, PlacedPrimitive};
 use crate::Document;
+use crate::bits::{bit, words_where};
 use crate::mesh::{Id, Primitive};
 use crate::soft::SoftField;
 
@@ -65,10 +66,7 @@ pub(crate) fn triangles_where(
     if indices.is_empty() {
         return None;
     }
-    let mut faces = vec![0u32; p.triangle_count().div_ceil(32)];
-    for t in (0..p.triangle_count()).filter(|&t| pick(t)) {
-        faces[t / 32] |= 1 << (t % 32);
-    }
+    let faces = words_where(p.triangle_count(), pick);
     Some(Triangles {
         id: Id::new(),
         indices: indices.into(),

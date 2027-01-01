@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use super::{EditError, Faces, Splats};
 use crate::Snapshot;
+use crate::bits::words_where;
 use crate::faces::Placed;
 
 /// [`Splats`] checked against a document, for asking which splats it holds.
@@ -94,9 +95,7 @@ impl Splats {
             }
             Self::All | Self::Selected | Self::Unselected | Self::Layer(_) => {
                 if let Ok(members) = Members::of(doc, self) {
-                    for i in (0..n).filter(|&i| members.contains(doc, i)) {
-                        words[i / 32] |= 1 << (i % 32);
-                    }
+                    words = words_where(n, |i| members.contains(doc, i));
                 }
             }
         }

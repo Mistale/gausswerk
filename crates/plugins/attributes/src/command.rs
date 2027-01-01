@@ -2,6 +2,7 @@
 //! (`AttributeFilter::hits`), and its settings, which are the panel's too.
 
 use gw_core::attributes::{Attribute, AttributeFilter, MAX_RULES, References, Rule};
+use gw_core::bits::bit;
 use gw_core::{Edit, SelectionMode, Splats};
 use gw_plugin_headless::glam::Vec3;
 use gw_plugin_headless::serde::{Deserialize, Serialize};
@@ -264,9 +265,8 @@ impl Command for SelectByAttributes {
         let doc = doc.snapshot();
         Ok(Run::job(move |_| {
             let hits = filter.hits(&doc);
-            let hit = |i: usize| hits[i / 32] >> (i % 32) & 1 == 1;
             let passing: Vec<u32> = (0..doc.states().len())
-                .filter(|&i| hit(i) && usize::from(doc.layer_of()[i]) == layer)
+                .filter(|&i| bit(&hits, i) && usize::from(doc.layer_of()[i]) == layer)
                 .map(|i| i as u32)
                 .collect();
             let message = format!(

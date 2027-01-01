@@ -29,6 +29,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use glam::{Mat4, Vec2, Vec3};
+use gw_core::bits::words_where;
 use gw_core::bounds::points_box;
 use gw_core::faces::{FaceHits, PlacedPrimitive};
 use gw_core::mesh::{Mesh, MeshScene};
@@ -190,10 +191,7 @@ impl FaceVisibility {
                 continue;
             };
             for (p, shares) in mesh.primitives.iter().zip(shares) {
-                let mut words = vec![0u32; shares.len().div_ceil(32)];
-                for (t, _) in shares.iter().enumerate().filter(|(_, s)| **s < threshold) {
-                    words[t / 32] |= 1 << (t % 32);
-                }
+                let words = words_where(shares.len(), |t| shares[t] < threshold);
                 if words.iter().any(|&w| w != 0) {
                     let key = PlacedPrimitive {
                         layer,

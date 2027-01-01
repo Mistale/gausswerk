@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use glam::{Mat3, Mat4, Vec3};
 use gw_core::Snapshot;
+use gw_core::bits::bit;
 use gw_core::kdtree::{KdTree, Nearest};
 use gw_core::mesh::Id;
 use gw_core::progress::{Cancelled, Span};
@@ -296,11 +297,6 @@ impl Graph {
         sizes.sort_unstable_by(|a, b| b.cmp(a));
         sizes
     }
-}
-
-/// Whether bit `i` is set.
-pub fn bit(words: &[u32], i: usize) -> bool {
-    words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
 }
 
 /// Sets bit `i`, returning whether it was set already.

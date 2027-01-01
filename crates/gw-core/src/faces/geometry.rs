@@ -8,7 +8,8 @@ use std::sync::Arc;
 use glam::{Mat3, Mat4, Vec3};
 use rayon::prelude::*;
 
-use super::{FaceBits, FaceChange, FaceFlag, Placed, PlacedPrimitive, bit, selectable_targets};
+use super::{FaceBits, FaceChange, FaceFlag, Placed, PlacedPrimitive, selectable_targets};
+use crate::bits::{bit, words_where};
 use crate::bounds::points_box;
 use crate::mesh::{Id, Mesh, MeshScene, Primitive};
 use crate::soft::SoftField;
@@ -46,14 +47,8 @@ pub(crate) fn carry_flags(
             let words = match &r.kept {
                 None => bits.words.clone(),
                 Some(kept) => {
-                    let mut words = vec![0u32; kept.iter().filter(|&&k| k).count().div_ceil(32)];
-                    let kept_triangles = (0..kept.len()).filter(|&old_t| kept[old_t]);
-                    for (t, old_t) in kept_triangles.enumerate() {
-                        if bits.contains(old_t) {
-                            words[t / 32] |= 1 << (t % 32);
-                        }
-                    }
-                    words
+                    let old: Vec<usize> = (0..kept.len()).filter(|&t| kept[t]).collect();
+                    words_where(old.len(), |t| bits.contains(old[t]))
                 }
             };
             let new = PlacedPrimitive {

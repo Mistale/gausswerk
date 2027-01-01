@@ -6,7 +6,8 @@ use glam::{Mat4, Vec2, Vec3};
 use gw_maths::segment_distance;
 use rayon::prelude::*;
 
-use super::{FaceHits, FaceSet, PlacedPrimitive, bit};
+use super::{FaceHits, FaceSet, PlacedPrimitive};
+use crate::bits::bit;
 use crate::crop::Crop;
 use crate::mesh::{Id, Primitive};
 use crate::selection::rasterize_polygon;

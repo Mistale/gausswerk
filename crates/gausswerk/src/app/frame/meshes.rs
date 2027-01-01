@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use eframe::egui_wgpu;
 use glam::Mat4;
+use gw_core::bits::{bit, words_where};
 use gw_core::faces::{FaceFlag, FaceMove, PlacedPrimitive, PreviewParts};
 use gw_core::mesh::{Id, Mesh, MeshScene, Primitive};
 use gw_core::soft::SoftField;
@@ -542,7 +543,6 @@ fn part_highlight(
     words: &[u32],
     masks: bool,
 ) -> Option<HighlightFaces> {
-    let marked = |t: usize| words.get(t / 32).is_some_and(|w| w >> (t % 32) & 1 != 0);
     let (primitive, words): (&Primitive, Vec<u32>) = match &part.faces {
         PartFaces::Subset(of) => {
             let placed = doc.placed_primitives();
@@ -552,15 +552,8 @@ fn part_highlight(
             (p, words)
         }
         PartFaces::Patch(faces) => {
-            let mut out = vec![0u32; faces.len().div_ceil(32)];
-            for (j, _) in faces
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| marked(**t as usize))
-            {
-                out[j / 32] |= 1 << (j % 32);
-            }
-            (parts.patch(part.id)?, out)
+            let marked = words_where(faces.len(), |j| bit(words, faces[j] as usize));
+            (parts.patch(part.id)?, marked)
         }
     };
     words

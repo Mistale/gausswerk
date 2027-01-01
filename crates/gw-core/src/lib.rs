@@ -47,6 +47,7 @@ pub mod views;
 
 // Maths, encodings and loops the rest builds on.
 pub mod align;
+pub mod bits;
 pub mod bounds;
 pub mod cells;
 pub mod color;

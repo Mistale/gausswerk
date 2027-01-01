@@ -12,12 +12,13 @@ mod tool;
 use std::sync::Arc;
 
 use gw_plugin_api::egui::{Key, KeyboardShortcut, Modifiers};
+use gw_plugin_api::gw_core::bits::bit;
 use gw_plugin_api::gw_core::{Edit, SelectionMode, Snapshot, Splats};
 use gw_plugin_api::{EditorContext, JobOutput, Menu, MenuAbout, MenuItem, Registry};
 use gw_plugin_kit::Slot;
 use gw_plugin_kit::widgets::format_count;
 
-use crate::graph::{Graph, Touching, bit};
+use crate::graph::{Graph, Touching};
 
 /// The Linked Selection plugin.
 pub struct LinkedPlugin;
