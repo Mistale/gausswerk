@@ -56,7 +56,7 @@ impl FrameGroup {
             env_sampler: &environment.sampler,
             shadow_view: &shadow.view,
             shadow_sampler: &shadow.sampler,
-            sky_buffer: &contact_shadows.uniform,
+            sky_buffer: &contact_shadows.sky_buffer,
             sky_maps: contact_shadows.shown_maps(),
         }
         .bind_group(device, &layout);

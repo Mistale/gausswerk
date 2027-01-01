@@ -13,7 +13,7 @@ use glam::{Mat4, Vec3};
 use gw_core::lattice::Lattice;
 use gw_core::mesh::Id;
 
-use super::contact_shadows::depth_pass;
+use super::depth_maps::depth_pass;
 use super::draws::draw_buffer;
 use super::shadows::{ShadowMap, draw_casters};
 use super::{SceneFrame, SceneRenderer};

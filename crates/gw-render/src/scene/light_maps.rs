@@ -10,12 +10,10 @@ use glam::Vec3;
 use gw_core::mesh::Id;
 
 use super::clusters::CasterBox;
-use super::contact_shadows::{
-    Cluster, GpuSky, MAX_DIRECTIONS, depth_pass, hemisphere_direction, merge_group, merge_pipeline,
-    sky_views,
-};
+use super::depth_maps::{depth_pass, merge_group, merge_pipeline};
 use super::shading::DrawList;
 use super::shadows::{CasterPipelines, draw_casters};
+use super::sky_views::{Cluster, GpuSky, MAX_DIRECTIONS, hemisphere_direction, sky_views};
 use super::{Lighting, MeshDraw, SceneRenderer};
 pub use crate::splat::sun::LightView;
 use crate::splat::{FrameParams, GpuSplats, OCCLUDER_FORMAT, SplatRenderer};
@@ -80,9 +78,9 @@ pub struct SkyMapsInput<'a> {
 }
 
 /// What blocks the sky, as [`SceneRenderer::frame_group`] binds it: a depth
-/// map from each of many directions, and their uniform.
+/// map from each of many directions, and how to look them up ([`GpuSky`]).
 pub struct SkyMaps {
-    pub(super) uniform: wgpu::Buffer,
+    pub(super) sky_buffer: wgpu::Buffer,
     pub(super) maps: wgpu::TextureView,
 }
 
@@ -93,16 +91,16 @@ impl SkyMaps {
         Self::new(device, &GpuSky::zeroed(), array_view(&maps))
     }
 
-    fn new(device: &wgpu::Device, uniform: &GpuSky, maps: wgpu::TextureView) -> Self {
-        let uniform = wgpu::util::DeviceExt::create_buffer_init(
+    fn new(device: &wgpu::Device, sky: &GpuSky, maps: wgpu::TextureView) -> Self {
+        let sky_buffer = wgpu::util::DeviceExt::create_buffer_init(
             device,
             &wgpu::util::BufferInitDescriptor {
                 label: Some("sky maps"),
-                contents: bytemuck::bytes_of(uniform),
+                contents: bytemuck::bytes_of(sky),
                 usage: wgpu::BufferUsages::STORAGE,
             },
         );
-        Self { uniform, maps }
+        Self { sky_buffer, maps }
     }
 }
 

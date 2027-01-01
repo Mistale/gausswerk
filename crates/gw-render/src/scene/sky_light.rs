@@ -14,8 +14,8 @@
 use glam::{Mat4, Vec3};
 use gw_core::mesh::Id;
 
-use super::contact_shadows::hemisphere_direction;
 use super::shadows::draw_casters;
+use super::sky_views::hemisphere_direction;
 use super::sun::{SUN_SLOT, SplatKey};
 use super::{SceneFrame, SceneRenderer};
 use crate::splat::sky_light::{MAX_BATCH, SkyLightBatch};

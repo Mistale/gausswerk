@@ -430,7 +430,7 @@ pub fn split_sky(bright: f32, dim: f32) -> Arc<HdrImage> {
 /// Direction `k` of `n` spread evenly over the hemisphere around `up`, as sky
 /// occlusion samples it.
 pub fn sky_direction(k: usize, n: usize, up: Vec3) -> Vec3 {
-    super::contact_shadows::hemisphere_direction(k, n, up)
+    super::sky_views::hemisphere_direction(k, n, up)
 }
 
 /// The sun towards `sun` (casting shadows if `shadows`), and splats relit

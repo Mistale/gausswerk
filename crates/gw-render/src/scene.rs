@@ -15,6 +15,7 @@
 mod cache;
 mod clusters;
 mod contact_shadows;
+mod depth_maps;
 mod draws;
 pub(crate) mod environment;
 mod face_ids;
@@ -27,6 +28,7 @@ mod post;
 pub mod shading;
 mod shadows;
 mod sky_light;
+mod sky_views;
 mod sun;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
