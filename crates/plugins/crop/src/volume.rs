@@ -295,19 +295,22 @@ fn volume_lines(
         (
             false,
             "Inside",
-            "Keep the splats inside it (with several, inside any of them)",
+            "Keep what's inside it (with several, inside any of them)",
         ),
-        (true, "Outside", "Cut away the splats inside it"),
+        (true, "Outside", "Cut away what's inside it"),
     ];
     if form.choice("Keep", &mut picked.cut, keeps).changed() {
         let crop = with_volume(crop, volume, picked);
         set_crop(ctx, layer, crop, "Crop Volume Keep");
     }
-    let mut ghosts = ctx.view_settings().ghost_cut;
-    let checkbox = form.checkbox("Show the cut part", &mut ghosts);
-    let hint = "Shows what the crop cuts away as faint gray ghosts, while a volume is active";
-    if checkbox.hint(hint).changed() {
-        ctx.view_settings_mut().ghost_cut = ghosts;
+    // Only splats have ghosts.
+    if !ctx.document().layers()[layer].is_mesh() {
+        let mut ghosts = ctx.view_settings().ghost_cut;
+        let checkbox = form.checkbox("Show the cut part", &mut ghosts);
+        let hint = "Shows what the crop cuts away as faint gray ghosts, while a volume is active";
+        if checkbox.hint(hint).changed() {
+            ctx.view_settings_mut().ghost_cut = ghosts;
+        }
     }
     // No defaults: a volume is placed where it's needed.
     let placed = form.draft(&Fields::of(&v), |form, fields| {

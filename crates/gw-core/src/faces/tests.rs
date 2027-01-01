@@ -10,6 +10,7 @@ use crate::{
     StateChange,
 };
 
+mod crop;
 mod flags;
 mod geometry;
 mod strokes;

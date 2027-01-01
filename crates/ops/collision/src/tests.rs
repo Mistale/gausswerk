@@ -2,6 +2,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
 
 use glam::{Quat, Vec3};
+use gw_core::crop::{Crop, CropShape};
 use gw_core::mesh::{Material, Mesh, MeshScene, Primitive};
 use gw_core::primitive::{Shape, SplatStyle, surfels_to_cloud};
 use gw_core::{Layer, SplatCloud, SplatState};
@@ -257,6 +258,12 @@ fn meshes_are_solid() {
     let grid = grid(&doc);
     let g = grid.ground(Vec3::ZERO, 0.1, 3.0, -1.0).expect("mesh floor");
     assert!((g - 1.0).abs() <= TOLERANCE, "floor at {g}");
+
+    // Cropped, it's solid only as far as it shows.
+    doc.layer_mut(0).crop = Some(Crop::around(CropShape::Box, Vec3::splat(-2.0), Vec3::ONE));
+    let grid = self::grid(&doc);
+    assert!(grid.ground(Vec3::ZERO, 0.1, 3.0, -1.0).is_some());
+    assert!(grid.ground(Vec3::X * 3.0, 0.1, 3.0, -1.0).is_none());
 }
 
 #[test]

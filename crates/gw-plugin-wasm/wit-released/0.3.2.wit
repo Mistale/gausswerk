@@ -202,9 +202,10 @@ interface host {
         transform: func() -> list<f32>;
         // It has a crop that is on: what `editing.apply-crop` would apply.
         cropped: func() -> bool;
-        // The volumes of its crop, none without one. A splat is kept if
-        // it's inside one of the volumes that keep (or there are none) and
-        // outside every one that cuts, counting those that are on.
+        // The volumes of its crop, none without one. What's kept is inside
+        // one of the volumes that keep (or there are none) and outside
+        // every one that cuts, counting those that are on: a splat by its
+        // center, while a mesh's faces are cut where a volume ends.
         crop: func() -> list<crop-volume>;
         // The layer's setting `name`, none for a name the app doesn't have
         // or one of splat layers on a layer of meshes. Names are checked
@@ -2068,8 +2069,7 @@ interface editing {
     add-layer: func(layer: borrow<new-layer>, splats: cloud-builder, select: bool, label: string) -> result<_, string>;
     // Adds a layer of the meshes built in `mesh`, as `add-layer`; with
     // `select`, their faces come in selected. Fails for a scene without
-    // triangles, and for a layer with a crop or a setting only splat layers
-    // have.
+    // triangles, and for a layer with a setting only splat layers have.
     add-mesh-layer: func(layer: borrow<new-layer>, mesh: mesh-builder, select: bool, label: string) -> result<_, string>;
     // Shows or hides layer `layer` (an index as `document.layer` takes), as
     // its eye in the Layers panel does. Fails for a layer that isn't there
@@ -2123,10 +2123,11 @@ interface editing {
     // layer's space, that keeps what's inside it and is on. Fails as
     // `crop-volume`'s setters do.
     make-crop-volume: func(shape: string, translation: vector, rotation: quaternion, scale: vector) -> result<crop-volume, string>;
-    // Sets a splat layer's crop to `volumes` (none: no crop), which hides
-    // what it leaves out everywhere until it's changed or applied.
+    // Sets a layer's crop to `volumes` (none: no crop), which hides what it
+    // leaves out everywhere until it's changed or applied.
     set-layer-crop: func(layer: u32, volumes: list<borrow<crop-volume>>, label: string) -> result<_, string>;
-    // Deletes the splats a splat layer's crop leaves out.
+    // Deletes the splats a layer's crop leaves out, or cuts its meshes along
+    // the crop.
     apply-crop: func(layer: u32, label: string) -> result<_, string>;
     // Keeps the first `keep` SH bands (0 to 3) of a splat layer's splats.
     reduce-sh: func(layer: u32, keep: u8, label: string) -> result<_, string>;

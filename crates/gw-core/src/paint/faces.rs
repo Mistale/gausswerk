@@ -15,7 +15,8 @@ use rayon::prelude::*;
 
 use super::Paint;
 use crate::faces::{
-    FaceFlag, FaceHits, PlacedPrimitive, PreviewParts, Replaced, carry_flags, triangles_where,
+    FaceFlag, FaceHits, Placed, PlacedPrimitive, PreviewParts, Replaced, carry_flags,
+    triangles_where,
 };
 use crate::mesh::{Id, Material, Mesh, Primitive};
 use crate::{Batch, Command, Document, LayerContent, SetLayer, Snapshot, color};
@@ -162,29 +163,31 @@ pub fn preview_paint(doc: &Document, paint: &Paint, faces: &[FacePaint]) -> Vec<
     if !paint.is_active() || !paint.recolor {
         return Vec::new();
     }
-    let placed: HashMap<PlacedPrimitive, &Primitive> = doc
+    let placed: HashMap<PlacedPrimitive, Placed<'_>> = doc
         .placed_primitives()
         .into_iter()
-        .map(|p| (p.key, p.primitive))
+        .map(|p| (p.key, p))
         .collect();
     faces
         .par_iter()
         .filter_map(|f| {
-            let (p, color) = (*placed.get(&f.key)?, shown_color(doc, &f.key)?);
-            let hidden = doc.faces().hidden.get(&f.key);
+            let (placed, color) = (placed.get(&f.key)?, shown_color(doc, &f.key)?);
+            let p = placed.primitive;
+            let unshown = doc.unshown_faces(placed);
+            let shown = |t: usize| {
+                let words = unshown.as_ref();
+                words.is_none_or(|w| w.get(t / 32).is_none_or(|w| w >> (t % 32) & 1 == 0))
+            };
             let painted = |v: u32| f.weights.get(v as usize).is_some_and(|&w| w > 0.0);
             let triangles = p.indices.as_chunks::<3>().0;
             // Faces on a painted corner change color, if only part way.
             let in_patch: Vec<bool> = triangles
                 .iter()
                 .enumerate()
-                .map(|(t, tri)| {
-                    hidden.is_none_or(|h| !h.contains(t)) && tri.iter().any(|&v| painted(v))
-                })
+                .map(|(t, tri)| shown(t) && tri.iter().any(|&v| painted(v)))
                 .collect();
             let (patch, used) = p.subset_with_vertices(&in_patch)?;
-            let kept =
-                triangles_where(p, |t| !in_patch[t] && hidden.is_none_or(|h| !h.contains(t)));
+            let kept = triangles_where(p, |t| !in_patch[t] && shown(t));
             // The paint, by the patch's vertices and triangles.
             let weights = used
                 .iter()

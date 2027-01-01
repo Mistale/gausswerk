@@ -328,6 +328,131 @@ fn the_cut_part_shows_while_a_volume_is_active() {
     assert_eq!(patch(&mut harness), cut);
 }
 
+/// A mesh layer's faces are cut along a volume's sides: where they're drawn,
+/// during a drag of it too, clicked, and once the crop is applied.
+#[test]
+fn a_mesh_layer_is_cropped_along_its_volumes() {
+    let mut harness = or_skip!(harness());
+    // Two triangles, in front of the whole grid.
+    let z = harness.state().camera.eye().z * 0.25;
+    let mut layer = harness
+        .state()
+        .mesh_layer("quad.glb", red_quad(-1.2, 1.2, -1.2, 1.2, z));
+    layer.transform = gw_core::Trs::IDENTITY;
+    (harness.state_mut()).import_mesh_layer("quad.glb".into(), layer);
+    harness.step();
+    key(&mut harness, Key::C, Modifiers::NONE);
+    harness.run_steps(2);
+    let object = ActiveObject::CropVolume {
+        layer: 1,
+        volume: 0,
+    };
+    assert_eq!(harness.state().session.shared.active_object, Some(object));
+    let at = |harness: &Harness<'_, GausswerkApp>, x: f32| {
+        screen_pos(harness, glam::Vec3::new(x, 0.3, z))
+    };
+    let red = |harness: &mut Harness<'_, GausswerkApp>| {
+        [-0.3, 0.05, 0.4].map(|x| {
+            let at = at(harness, x);
+            is_red(pixel_at(harness, at))
+        })
+    };
+    assert_eq!(red(&mut harness), [true; 3], "fitted: nothing cut");
+    assert_eq!(
+        doc(&harness).faces_cut(1, doc(&harness).layers()[1].crop.as_ref().unwrap()),
+        0
+    );
+
+    // A preview shows the cut, and leaves the document as it is.
+    let mut crop = doc(&harness).layers()[1].crop.clone().expect("a crop");
+    let whole = crop.clone();
+    let volume = &mut crop.volumes[0].volume;
+    volume.translation.x -= 1.0;
+    let change = gw_core::LayerChange::Crop(Some(crop.clone()));
+    let crop_it = Edit::ChangeLayer { layer: 1, change };
+    (harness.state_mut()).edit("Crop", crop_it);
+    harness.run_steps(2);
+    shot(&mut harness, "mesh_crop");
+    let side = crop.volumes[0]
+        .volume
+        .matrix()
+        .transform_point3(glam::Vec3::X)
+        .x;
+    assert!((0.15..0.25).contains(&side), "{side}");
+    assert_eq!(red(&mut harness), [true, true, false]);
+    let scene = doc(&harness).scene_as_shown(1).unwrap().stats().triangles;
+    assert!(scene > 2, "cut, not dropped: {scene}");
+    assert_eq!(
+        doc(&harness).layers()[1]
+            .mesh_scene()
+            .unwrap()
+            .stats()
+            .triangles,
+        2
+    );
+
+    // Dragging its +X dot back out shows it before the button is let go.
+    let dot = |harness: &Harness<'_, GausswerkApp>, x: f32| {
+        let v = &crop.volumes[0].volume;
+        screen_pos(
+            harness,
+            glam::Vec3::new(x, v.translation.y, v.translation.z),
+        )
+    };
+    let press = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let (from, to) = (dot(&harness, side), dot(&harness, side + 0.5));
+    harness.event(egui::Event::PointerMoved(from));
+    harness.step();
+    harness.event(press(from, true));
+    harness.step();
+    harness.event(egui::Event::PointerMoved(to));
+    harness.run_steps(2);
+    assert_eq!(red(&mut harness), [true; 3], "as dragged");
+    assert_eq!(doc(&harness).layers()[1].crop, Some(crop.clone()));
+    harness.event(egui::Event::PointerMoved(from));
+    harness.step();
+    harness.event(press(from, false));
+    harness.run_steps(2);
+    assert_eq!(red(&mut harness), [true, true, false]);
+
+    // A click where it's cut goes to the splats behind; where it isn't,
+    // selects its faces.
+    let click = |harness: &mut Harness<'_, GausswerkApp>, x: f32| {
+        let at = at(harness, x);
+        click_with(harness, PointerButton::Primary, at, Modifiers::NONE);
+        settle(harness);
+        harness.step();
+        (
+            selected(harness),
+            harness.state().session.shared.face_counts.selected,
+        )
+    };
+    assert_eq!(click(&mut harness, 0.4).1, 0);
+    assert!(click(&mut harness, 0.05).1 > 0);
+    shot(&mut harness, "mesh_crop_selected");
+
+    harness.get_by_label_contains("Crop box").click();
+    harness.run_steps(2);
+    open_layer_menu(&mut harness);
+    harness.get_by_label("Apply this volume").click();
+    harness.run_steps(2);
+    harness.get_by_label_contains("Cut 2 faces");
+    let layer = &doc(&harness).layers()[1];
+    assert!(layer.crop.is_none());
+    assert_eq!(layer.mesh_scene().unwrap().stats().triangles, scene);
+    assert_eq!(red(&mut harness), [true, true, false]);
+    key(&mut harness, Key::Z, Modifiers::COMMAND);
+    harness.run_steps(2);
+    let layer = &doc(&harness).layers()[1];
+    assert_eq!(layer.mesh_scene().unwrap().stats().triangles, 2);
+    assert_ne!(layer.crop, Some(whole));
+}
+
 /// Box-selects over the whole view; returns how many splats are selected.
 fn box_select_view(harness: &mut Harness<'_, GausswerkApp>) -> usize {
     let view = harness.state().viewport.rect;

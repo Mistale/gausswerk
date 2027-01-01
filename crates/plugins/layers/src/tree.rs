@@ -2,7 +2,7 @@
 //! kind, splats then meshes (then the measurements, saved views and camera
 //! paths: `measurements.rs`, `views.rs`, `paths.rs`), each group in the
 //! order the user gave it, a mesh layer of more than one node unfolding to
-//! its nodes and a cropped splat layer to its crop volumes. Layer order
+//! its nodes, and a cropped layer to its crop volumes. Layer order
 //! doesn't matter to the picture, and only layers of the same kind can be merged, so a drag
 //! moves or merges a layer within its group.
 
@@ -124,8 +124,8 @@ impl LayersPanel {
         self.path_group(form, ctx);
     }
 
-    /// Layer `index`'s row, which unfolds to its nodes if it's a mesh layer
-    /// of more than one, or to its crop volumes.
+    /// Layer `index`'s row, which unfolds to its crop volumes, and its nodes
+    /// if it's a mesh layer of more than one.
     fn layer_row(
         &mut self,
         form: &mut Form,
@@ -139,25 +139,27 @@ impl LayersPanel {
         // Both the row and what's under it make edits.
         let ctx = std::cell::RefCell::new(ctx);
         let line = |form: &mut Form| self.layer_line(form, &mut ctx.borrow_mut(), index, shown);
-        if let Some(crop) = volumes {
-            // Unfolded at first, so the volumes are seen to be there.
-            form.branch(fold(shown.reveals_under(index), true), line, |form| {
+        if volumes.is_none() && nodes.is_none() {
+            form.leaf(line);
+            return;
+        }
+        // Unfolded at first with volumes, so they're seen to be there.
+        let fold = fold(shown.reveals_under(index), volumes.is_some());
+        form.branch(fold, line, |form| {
+            let ctx = &mut ctx.borrow_mut();
+            if let Some(crop) = volumes {
                 for volume in 0..crop.volumes.len() {
-                    let ctx = &mut ctx.borrow_mut();
                     form.scope(volume, |form| {
                         volume_row(form, ctx, crop, (index, volume), shown);
                     });
                 }
-            });
-        } else if let Some(scene) = nodes {
-            form.branch(fold(shown.reveals_under(index), false), line, |form| {
+            }
+            if let Some(scene) = nodes {
                 for root in scene.children(None) {
-                    node_row(form, &mut ctx.borrow_mut(), scene, (index, root), shown);
+                    node_row(form, ctx, scene, (index, root), shown);
                 }
-            });
-        } else {
-            form.leaf(line);
-        }
+            }
+        });
     }
 
     /// What's on layer `index`'s row: its eye, and its name with its
@@ -355,9 +357,9 @@ fn volume_row(
             .icon(volume_icon(v.cut))
             .dimmed(!v.enabled)
             .hint(if v.cut {
-                "Cuts away the layer's splats inside it."
+                "Cuts away what's inside it of the layer."
             } else {
-                "Keeps the layer's splats inside it (with several, inside any of them)."
+                "Keeps what's inside it of the layer (with several, inside any of them)."
             })
             .menu(|form| LayersPanel::volume_menu(form, ctx, crop, (layer, volume)));
         if row.clicked() {

@@ -244,7 +244,11 @@ fn make(doc: &Document, name: &str, edit: Edit) -> Made {
         }
         Edit::ApplyCrop { layer } => {
             check_layer(doc, layer)?;
-            boxed(ApplyCrop::new(doc, layer))
+            if doc.layers()[layer].is_mesh() {
+                crate::faces::apply_crop(doc, name, layer)
+            } else {
+                boxed(ApplyCrop::new(doc, layer))
+            }
         }
         Edit::ReduceSh { layer, keep } => {
             check_layer(doc, layer)?;

@@ -377,11 +377,15 @@ fn footprint(
     Some((footprint, 3.0 * la + params.cell))
 }
 
-/// The triangles of visible meshes, in the grid frame.
+/// The triangles of visible meshes, as shown (without hidden faces, and cut
+/// by their crops), in the grid frame.
 fn mesh_triangles(doc: &Document, to_grid: Mat4) -> Vec<[Vec3; 3]> {
     let mut triangles = Vec::new();
     for (layer_index, layer) in doc.layers().iter().enumerate() {
-        let Some(scene) = layer.mesh_scene().filter(|_| layer.is_shown()) else {
+        if !layer.is_shown() {
+            continue;
+        }
+        let Some(scene) = doc.scene_as_shown(layer_index) else {
             continue;
         };
         let layer_matrix = to_grid * doc.layer_matrix(layer_index);

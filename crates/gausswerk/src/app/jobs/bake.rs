@@ -112,10 +112,10 @@ impl BakeTask {
             .get(request.layer)
             .filter(|l| !l.removed)
             .ok_or("That layer is gone.")?;
-        // Hidden faces are neither baked nor drawn: the samples are placed
-        // on the faces shown, and the draws name the subsets the viewport
-        // draws in their primitives' place. (With none hidden, the scene is
-        // cloned, which only clones `Arc`s to its meshes.)
+        // Hidden and cropped faces are neither baked nor drawn: the samples
+        // are placed on the faces shown, and the draws name the subsets and
+        // parts the viewport draws in their primitives' place. (With none,
+        // the scene is cloned, which only clones `Arc`s to its meshes.)
         let scene = doc
             .scene_as_shown(request.layer)
             .ok_or("Only mesh layers can be baked.")?
@@ -123,20 +123,15 @@ impl BakeTask {
         let mut all = layer_params(doc, &[]);
         // The baked layer casts shadows on itself even while it's hidden.
         all[request.layer].visible = true;
-        let draws_of = |index: usize, l: &gw_core::Layer, params: &LayerParams| {
-            let mut draws = Vec::new();
-            if let Some(s) = l.mesh_scene() {
-                gw_render::scene::collect_draws(s, params, &mut draws);
-            }
-            draws
-                .into_iter()
-                .filter_map(move |d| meshes.shown_draw(index, d))
-        };
-        let casters: Vec<MeshDraw> = (doc.layers().iter().zip(&all).enumerate())
-            .flat_map(|(i, (l, p))| draws_of(i, l, p))
-            .collect();
+        let crops = meshes.crops.of_document();
+        let draws = |layers: &[LayerParams]| meshes.draws(doc, layers, &[], &crops).0;
+        let casters = draws(&all);
         let params = all[request.layer].clone();
-        let drawn: Vec<MeshDraw> = draws_of(request.layer, layer, &params).collect();
+        let mut alone = all.clone();
+        for (_, other) in (alone.iter_mut().enumerate()).filter(|(i, _)| *i != request.layer) {
+            other.visible = false;
+        }
+        let drawn = draws(&alone);
         let spacing = request.spacing;
         let model = params.model;
         let placing = Background::spawn(ctx, move || gw_core::bake::place(&scene, model, spacing));

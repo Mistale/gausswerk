@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use eframe::egui_wgpu;
+use gw_core::crop::Crop;
 use gw_core::mesh::{Id, MeshScene};
 use gw_core::{Dirty, DirtyChunks, Document, Layer, TintLook, sh_bands};
 use gw_plugin_api::{Notice, SplatTint};
@@ -336,13 +337,19 @@ pub(super) fn sync_meshes<'a>(
 /// The image of the faces seen that `stroke` tests against (see
 /// `FaceStroke::needs_seen`), drawn on the GPU: far faster than the stroke
 /// draws it itself on heavy meshes. `None` where it can't be (on the web,
-/// or before the meshes are synced).
+/// before the meshes are synced, or with one cropped, whose faces are drawn
+/// in parts that aren't numbered as the faces are).
 pub(super) fn render_face_ids(
     render_state: Option<&egui_wgpu::RenderState>,
     doc: &Document,
     stroke: &gw_core::faces::FaceStroke,
 ) -> Option<Vec<u32>> {
     let rs = render_state?;
+    let cropped =
+        |l: &Layer| l.is_mesh() && l.is_shown() && l.crop.as_ref().is_some_and(Crop::is_on);
+    if doc.layers().iter().any(cropped) {
+        return None;
+    }
     let (view_proj, size) = stroke.seen_view();
     let placed = doc.placed_primitives();
     // Numbered as the stroke numbers them: in order, one after another.

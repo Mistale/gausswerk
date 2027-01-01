@@ -128,8 +128,8 @@ pub struct Layer {
     /// Splat layers: the capture the layer had where it was saved, if it
     /// wasn't read again (and `capture` is `None`).
     pub lost_capture: Option<LostCapture>,
-    /// Splat layers: crop volumes that hide the splats outside them (or
-    /// inside cutting ones), see [`crate::crop`].
+    /// Crop volumes that hide the splats or meshes outside them (or inside
+    /// cutting ones), see [`crate::crop`].
     pub crop: Option<Crop>,
     /// Deleted layers stay in [`Snapshot::layers`](crate::Snapshot::layers) so indices stay stable.
     pub removed: bool,

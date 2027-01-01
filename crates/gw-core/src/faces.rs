@@ -9,7 +9,8 @@
 //! over); the old entries stay, so undoing the edit brings their flags back.
 //!
 //! As with splats, hidden faces aren't drawn, and neither hidden nor locked
-//! ones can be selected (so no edit touches them).
+//! ones can be selected (so no edit touches them), nor those a crop cuts
+//! away (`crop.rs`).
 //!
 //! Which faces a selection hits is worked out on the CPU ([`FaceStroke`],
 //! `stroke.rs`); the edits that change geometry are in `geometry.rs`.
@@ -22,8 +23,11 @@ use glam::Mat4;
 use crate::mesh::{Id, Mesh, MeshScene, Primitive};
 use crate::{Batch, Command, Document, Snapshot};
 
+mod crop;
 mod geometry;
 mod stroke;
+pub use self::crop::cropped_scene;
+pub(crate) use self::crop::{apply_crop, deselect_cut, fit_box};
 pub use self::geometry::{Replaced, copy_selected_faces};
 pub(crate) use self::geometry::{
     carry_flags, delete_faces_where, split_off_faces_where, transform_selected_faces,
@@ -280,9 +284,19 @@ impl Snapshot {
             .collect()
     }
 
-    /// Mesh layer `layer`'s scene without its hidden faces (as drawn and
-    /// exported); the scene itself if none are hidden.
+    /// Mesh layer `layer`'s scene without its hidden faces, and cut by its
+    /// crop (as drawn and exported); the scene itself if that's all of it.
     pub fn scene_as_shown(&self, layer: usize) -> Option<std::borrow::Cow<'_, MeshScene>> {
+        let scene = self.scene_unhidden(layer)?;
+        let crop = self.layers()[layer].crop.as_ref();
+        Some(match crop.and_then(|crop| cropped_scene(&scene, crop)) {
+            Some(cropped) => std::borrow::Cow::Owned(cropped),
+            None => scene,
+        })
+    }
+
+    /// Mesh layer `layer`'s scene without its hidden faces.
+    fn scene_unhidden(&self, layer: usize) -> Option<std::borrow::Cow<'_, MeshScene>> {
         let scene = self.layers().get(layer)?.mesh_scene()?;
         let hidden: HashMap<(usize, Id), &FaceBits> = self
             .flagged_faces(FaceFlag::Hidden)
@@ -341,7 +355,7 @@ impl FaceChange {
     /// [`FaceBits::words`]). Returns `None` if nothing changes.
     pub(crate) fn from_fn(
         name: impl Into<String>,
-        doc: &Document,
+        doc: &Snapshot,
         flag: FaceFlag,
         new_words: impl Fn(&Placed<'_>, &[u32]) -> Vec<u32>,
     ) -> Option<Self> {
@@ -398,7 +412,7 @@ impl FaceChange {
     ) -> Option<Self> {
         Self::from_fn(name, doc, FaceFlag::Selected, |placed, old| {
             let mut words = new_words(placed, old);
-            if let Some(blocked) = doc.faces().blocked(&placed.key) {
+            if let Some(blocked) = doc.blocked_faces(placed) {
                 for (i, w) in words.iter_mut().enumerate() {
                     let b = blocked.get(i).copied().unwrap_or(0);
                     let o = old.get(i).copied().unwrap_or(0);
@@ -475,7 +489,7 @@ fn selectable_targets(
         .iter()
         .map(|p| {
             let triangles = p.primitive.triangle_count();
-            let blocked = doc.faces().blocked(&p.key).unwrap_or_default();
+            let blocked = doc.blocked_faces(p).unwrap_or_default();
             let mut words = target(p);
             words.resize(triangles.div_ceil(32), 0);
             for (i, w) in words.iter_mut().enumerate() {

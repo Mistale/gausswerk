@@ -1,5 +1,5 @@
 //! The Layers panel: the outliner, one tree of the layers by kind and the
-//! nodes of mesh layers and the crop volumes of splat layers (`tree.rs`),
+//! nodes of mesh layers and the layers' crop volumes (`tree.rs`),
 //! then the kept measurements (`measurements.rs`), the saved views
 //! (`views.rs`) and the camera paths (`paths.rs`),
 //! with visibility, renaming in place (`rename.rs`), reordering and merging
@@ -60,7 +60,7 @@ pub struct LayersPanel {
     counts: PerEdit<Vec<usize>>,
     /// Hidden, locked and deleted splats per layer.
     states: PerEdit<Vec<[usize; 3]>>,
-    /// How many splats a layer's crop volume cuts by itself.
+    /// How many splats or faces a layer's crop volume cuts by itself.
     cuts: PerEdit<usize, (usize, usize)>,
     /// The active object when the tree was last drawn: one made active since
     /// is unfolded to and scrolled to.

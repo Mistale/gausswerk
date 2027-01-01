@@ -15,7 +15,7 @@ use glam::Mat4;
 use rayon::prelude::*;
 
 use super::geometry::{MoveClasses, Moves, moved_primitive, overlaps};
-use super::{FaceBits, PlacedPrimitive};
+use super::{FaceBits, PlacedPrimitive, bit};
 use crate::Document;
 use crate::mesh::{Id, Primitive};
 use crate::soft::SoftField;
@@ -201,7 +201,7 @@ impl MovingPrimitive {
         field: Option<&SoftField>,
     ) -> Option<Self> {
         let p = placed.primitive;
-        let blocked = doc.faces().blocked(&placed.key);
+        let blocked = doc.blocked_faces(&placed);
         let classes = MoveClasses::new(p, bits, blocked.as_deref(), field.is_some());
         // Vertices soft selection may move: by any move, the same ones.
         let reach: Vec<bool> = match field {
@@ -234,8 +234,8 @@ impl MovingPrimitive {
             .iter()
             .map(|tri| tri.iter().any(|&i| reshaped[i as usize]))
             .collect();
-        let hidden = doc.faces().hidden.get(&placed.key);
-        let shown = |t: usize| hidden.is_none_or(|h| !h.contains(t));
+        let unshown = doc.unshown_faces(&placed);
+        let shown = |t: usize| unshown.as_ref().is_none_or(|u| !bit(u, t));
         // A face outside the patch moves whole or not at all: its first
         // corner tells which.
         let moves_whole = |t: usize| classes.moved[p.indices[3 * t] as usize];
@@ -249,7 +249,7 @@ impl MovingPrimitive {
                     .filter(|&t| in_patch[t as usize])
                     .collect(),
                 classes: classes.pick(&used),
-                shown: hidden.map(|_| {
+                shown: unshown.as_ref().map(|_| {
                     (0..triangles.len())
                         .filter(|&t| in_patch[t])
                         .map(shown)

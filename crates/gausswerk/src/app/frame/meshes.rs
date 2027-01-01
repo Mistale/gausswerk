@@ -7,13 +7,16 @@ use std::sync::Arc;
 
 use eframe::egui_wgpu;
 use glam::Mat4;
-use gw_core::Document;
 use gw_core::faces::{FaceFlag, FaceMove, PlacedPrimitive, PreviewParts};
 use gw_core::mesh::{Id, Mesh, MeshScene, Primitive};
 use gw_core::soft::SoftField;
+use gw_core::{Document, Layer};
 use gw_plugin_api::FaceTint;
 use gw_render::{FaceHighlight, FaceSubset, HighlightFaces, HighlightLook, LayerParams, MeshDraw};
 
+mod crops;
+
+use self::crops::MeshCrops;
 use crate::app::gpu_sync;
 use crate::app::selecting::{PendingSelection, highlight_faces, shown_faces};
 
@@ -29,6 +32,8 @@ pub(crate) struct MeshCaches {
     /// The faces left to draw of placed primitives with hidden faces, as
     /// last synced to the GPU: their draws name the subset instead.
     pub(crate) drawn_faces: HashMap<PlacedPrimitive, FaceSubset>,
+    /// What crops leave of mesh layers.
+    pub(crate) crops: MeshCrops,
     /// The move of the selected faces a transform preview tries, and the
     /// document revision and soft field (by address) it's for.
     pub(crate) face_move: Option<((u64, usize), FaceMove)>,
@@ -225,6 +230,52 @@ impl MeshCaches {
         self.moved_faces.as_ref().map(|(_, parts)| parts.clone())
     }
 
+    /// The faces left to draw of `doc`, and its meshes, after an edit: works
+    /// them out and uploads what's new.
+    pub(crate) fn sync_document(
+        &mut self,
+        render_state: Option<&egui_wgpu::RenderState>,
+        doc: &Document,
+    ) {
+        let drawn = doc.drawn_faces().into_iter().map(|d| {
+            let subset = FaceSubset {
+                id: d.id,
+                primitive: d.key.primitive,
+                indices: d.indices.into(),
+            };
+            (d.key, subset)
+        });
+        self.drawn_faces = drawn.collect();
+        self.crops.sync(doc, &[]);
+        let crops = self.crops.of_document();
+        let of_crops = crops.iter().flat_map(|p| &p.parts.subsets);
+        let subsets: Vec<FaceSubset> = self.drawn_faces.values().chain(of_crops).cloned().collect();
+        let patches = crops.iter().map(|p| &p.parts.patches);
+        gpu_sync::sync_meshes(render_state, doc, patches, &subsets);
+    }
+
+    /// The scenes drawn in the place of layers' own, cropped as the layers
+    /// are: those plugins draw them as (`drawn_as`, the last of a layer's
+    /// shows), and those of `previews` with a different node tree (a node
+    /// dragged). The first of a layer shows.
+    pub(crate) fn preview_scenes(
+        &mut self,
+        doc: &Document,
+        drawn_as: Vec<(usize, MeshScene)>,
+        previews: &[(usize, Layer)],
+    ) -> Vec<(usize, MeshScene)> {
+        let layer = |i: usize| doc.layers().get(i);
+        let moved = previews.iter().filter_map(|(i, l)| {
+            let scene = l.mesh_scene()?;
+            (layer(*i)?.mesh_scene() != Some(scene)).then(|| (*i, scene.clone()))
+        });
+        let scenes = drawn_as.into_iter().rev().chain(moved).collect();
+        self.crops.crop_scenes(scenes, |i| {
+            let previewed = previews.iter().find(|(of, _)| *of == i).map(|(_, l)| l);
+            previewed.or(layer(i))?.crop.as_ref()
+        })
+    }
+
     /// Uploads the meshes and parts the previews show that the document
     /// doesn't have (like the Outer Shell panel's tinted faces): again after
     /// edits, as syncing with the document alone drops them, and drops them
@@ -236,12 +287,15 @@ impl MeshCaches {
         scenes: &[(usize, MeshScene)],
         parts: &[ShownParts],
     ) {
+        // The document's own crops stay for what draws it without previews.
+        let crops = self.crops.of_document();
+        let parts = || parts.iter().chain(&crops);
         let scenes: Vec<&MeshScene> = scenes
             .iter()
             .map(|(_, s)| s)
-            .chain(parts.iter().map(|p| &p.parts.patches))
+            .chain(parts().map(|p| &p.parts.patches))
             .collect();
-        let part_subsets = || parts.iter().flat_map(|p| p.parts.subsets.iter());
+        let part_subsets = || parts().flat_map(|p| p.parts.subsets.iter());
         let ids: Vec<Id> = scenes
             .iter()
             .flat_map(|s| s.nodes.iter().filter_map(|n| n.mesh.as_ref()))
@@ -271,7 +325,7 @@ impl MeshCaches {
     /// `draw`, of the document's own scene of layer `layer`, as it's shown:
     /// naming the subset of its faces left to draw if some are hidden;
     /// `None` if all are.
-    pub(crate) fn shown_draw(&self, layer: usize, mut draw: MeshDraw) -> Option<MeshDraw> {
+    fn shown_draw(&self, layer: usize, mut draw: MeshDraw) -> Option<MeshDraw> {
         let key = PlacedPrimitive {
             layer,
             node: draw.node,

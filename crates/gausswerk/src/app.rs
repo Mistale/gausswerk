@@ -60,7 +60,7 @@ use glam::Mat4;
 use gw_core::DepthLimit;
 use gw_plugin_api::{Answer, Asker, CameraMove, Message, Registry, RequestId, ToolAction};
 use gw_render::{
-    FaceSubset, GpuSplats, GridRenderer, OrbitCamera, SceneRenderer, SplatRenderer, ViewportTarget,
+    GpuSplats, GridRenderer, OrbitCamera, SceneRenderer, SplatRenderer, ViewportTarget,
 };
 use gw_session::{Session, framing};
 
@@ -547,26 +547,8 @@ impl GausswerkApp {
             return;
         };
         if recount {
-            self.meshes.drawn_faces = doc
-                .drawn_faces()
-                .into_iter()
-                .map(|d| {
-                    let subset = FaceSubset {
-                        id: d.id,
-                        primitive: d.key.primitive,
-                        indices: d.indices.into(),
-                    };
-                    (d.key, subset)
-                })
-                .collect();
             // Mesh layers changed maybe: upload new meshes, free unused ones.
-            let subsets: Vec<FaceSubset> = self.meshes.drawn_faces.values().cloned().collect();
-            gpu_sync::sync_meshes(
-                self.render_state.as_ref(),
-                doc,
-                std::iter::empty(),
-                &subsets,
-            );
+            self.meshes.sync_document(self.render_state.as_ref(), doc);
         }
         match gpu_sync::sync(self.render_state.as_ref(), doc, &dirty) {
             Ok(Some(sh_degree)) => {

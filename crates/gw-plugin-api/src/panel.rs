@@ -362,7 +362,7 @@ impl AppliesTo {
     pub const MESH_NODES: Self = Self(1 << 2);
     /// The scene as a whole ([`ActiveObject::Scene`]).
     pub const SCENE: Self = Self(1 << 3);
-    /// A splat layer's crop volumes ([`ActiveObject::CropVolume`]).
+    /// A layer's crop volumes ([`ActiveObject::CropVolume`]).
     pub const CROP_VOLUMES: Self = Self(1 << 4);
     /// The kept measurements ([`ActiveObject::Measurement`]).
     pub const MEASUREMENTS: Self = Self(1 << 5);
@@ -451,7 +451,7 @@ pub enum ActiveObject {
     /// A node of a mesh layer, which is the active layer: indices into the
     /// document's layers and that layer's nodes.
     Node { layer: usize, node: usize },
-    /// A volume of a splat layer's crop, which is the active layer: indices
+    /// A volume of a layer's crop, which is the active layer: indices
     /// into the document's layers and that layer's crop volumes.
     CropVolume { layer: usize, volume: usize },
     /// A kept measurement: an index into the document's measurements

@@ -81,6 +81,12 @@ const ITEMS: &[(&str, &str, &str, &str)] = &[
         "Adds a triangle for each of the layer's materials, as it is and changed.",
     ),
     (
+        "crop-meshes",
+        "Crop Meshes",
+        EDIT,
+        "Applies a crop to a layer of meshes, and adds one with the crop.",
+    ),
+    (
         "bad-layers",
         "Bad Layers",
         EDIT,
@@ -233,6 +239,7 @@ pub(crate) fn run(id: &str, doc: &Document) -> Result<(), String> {
         "add-cropped" => edits::add_cropped(doc),
         "step-edits" => edits::step_edits(),
         "paint-bend" => edits::paint_and_bend(doc),
+        "crop-meshes" => meshes::crop_meshes(),
         "bad-layers" => meshes::bad_layers(doc),
         "copy-materials" => meshes::copy_materials(doc),
         "face-edits" => meshes::face_edits(),

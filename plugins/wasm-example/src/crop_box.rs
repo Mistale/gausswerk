@@ -61,12 +61,6 @@ pub fn picked(pick: &SurfacePick, doc: &Document) -> Result<(), String> {
         return app_control::status("Nothing solid there");
     };
     let layer = doc.active_layer();
-    if doc
-        .layer(layer)
-        .is_none_or(|l| l.kind() != LayerKind::Splats)
-    {
-        return app_control::status("The active layer has no splats to crop");
-    }
     let half = Vec3::from(point).distance(Vec3::from(pick.eye())) * SIZE;
     let transform = GizmoTransform {
         translation: point,

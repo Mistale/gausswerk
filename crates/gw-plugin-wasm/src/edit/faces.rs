@@ -12,7 +12,7 @@ use gw_plugin_api::gw_core::{Edit, Faces, Snapshot};
 use super::paint::PaintSettings;
 use crate::bindings::gausswerk::plugin::types::{FaceBits, FaceSet};
 use crate::engine::{HostResult, Resource};
-use crate::host::{Doc, State, placed, primitive_of, with_document};
+use crate::host::{State, placed, primitive_of, with_document};
 
 /// The faces `set` names.
 pub(crate) fn which(set: FaceSet) -> HostResult<Faces> {
@@ -68,10 +68,14 @@ fn missing(face: &FaceBits) -> String {
 /// vertices of `doc`'s primitives.
 fn paints(doc: &Snapshot, faces: Vec<FaceBits>) -> Result<Vec<FacePaint>, String> {
     let mut paints = Vec::new();
+    let placed = doc.placed_primitives();
     for (key, mut words) in hits(doc, faces)? {
-        let flags = doc.face_flags(&key);
-        for (i, word) in words.iter_mut().enumerate() {
-            *word &= !flags.blocked(i);
+        let blocked = placed
+            .iter()
+            .find(|p| p.key == key)
+            .and_then(|p| doc.blocked_faces(p));
+        for (word, blocked) in words.iter_mut().zip(blocked.iter().flatten()) {
+            *word &= !blocked;
         }
         let primitive = primitive_of(doc, &key).ok_or("the primitive is gone")?;
         paints.push(FacePaint {

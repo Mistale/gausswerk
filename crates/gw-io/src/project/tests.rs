@@ -59,6 +59,7 @@ fn document() -> Document {
     let mut mesh = Layer::mesh("mesh", mesh_scene());
     mesh.visible = false;
     mesh.transform.scale = Vec3::splat(2.0);
+    mesh.crop = Some(Crop::around(CropShape::Box, Vec3::ZERO, Vec3::ONE));
     doc.add_layer(
         mesh,
         SplatCloud::default(),
@@ -307,6 +308,7 @@ fn document_round_trips_without_deleted_splats_and_removed_layers() {
     let mesh = &back.layers()[1];
     assert_eq!((mesh.name.as_str(), mesh.visible), ("mesh", false));
     assert_eq!(mesh.transform, doc.layers()[1].transform);
+    assert!(mesh.crop.is_some() && mesh.crop == doc.layers()[1].crop);
     let scene = mesh.mesh_scene().unwrap();
     assert!(!scene.nodes[0].visible);
     assert_eq!(scene.stats().triangles, 1);

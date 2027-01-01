@@ -45,7 +45,8 @@ what's ready for a contributor, needs a device to try it on, or was asked for by
 - Align: refine with ICP after the point pairs, or isolate a selection subject.
 - Kept measurements: Set length from one (its section), fitting a kept plane again where its
   point is dragged (it keeps its normal), and adding and removing a chain's points.
-- Crops on mesh layers.
+- Crops on mesh layers: ghosts of the cut part, as splats have. While faces of a cropped mesh are
+  moved or painted, those a crop goes through show whole until it's done.
 - Reference planes kept in the document (named, shown, saved in `.gwproj`, in world or
   layer space), made with `PlanePicker` and shared by tools: a plane crop (a half-space),
   select by side, a section view, mirroring, aligning scans by matching planes, snapping,

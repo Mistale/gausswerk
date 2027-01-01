@@ -101,6 +101,33 @@ fn with_parts() -> Document {
     doc
 }
 
+/// A crop's volume cuts the triangles it goes through: of the layer it's
+/// applied to, and, until it is, of the layer added with it.
+#[test]
+fn a_plugin_crops_layers_of_meshes() {
+    let Some(plugin) = load_tests(limits()) else {
+        return;
+    };
+    let mut registry = Registry::default();
+    registry.register(plugin);
+    let mut doc = with_parts();
+    let actions = run_in_app(&mut registry, "Crop Meshes", &doc).expect("it runs");
+    make(the_edit(actions), &mut doc);
+    let right = |scene: &MeshScene| {
+        let primitives = scene.nodes.iter().filter_map(|n| n.mesh.as_ref());
+        let positions = primitives.flat_map(|m| m.primitives.iter().flat_map(|p| &p.positions));
+        positions.map(|p| p[0]).fold(f32::MIN, f32::max)
+    };
+    let applied = doc.layers()[1].mesh_scene().expect("meshes");
+    assert!(doc.layers()[1].crop.is_none());
+    // Of the corner at (1, 0) a triangle is gone, and the part at x = 4.
+    assert_eq!(right(applied), 0.5);
+    let added = &doc.layers()[2];
+    assert!(added.crop.as_ref().is_some_and(|c| c.is_on()));
+    assert_eq!(right(added.mesh_scene().expect("meshes")), 1.0);
+    assert_eq!(right(&doc.scene_as_shown(2).expect("meshes")), 0.5);
+}
+
 /// The nodes of [`with_parts`]' layer.
 fn nodes(doc: &Document) -> Vec<gw_plugin_api::gw_core::mesh::MeshNode> {
     doc.layers()[1].mesh_scene().expect("meshes").nodes.clone()

@@ -55,9 +55,6 @@ impl LayerDraft {
     }
 
     fn set_crop(&mut self, volumes: Vec<CropVolume>) {
-        if !volumes.is_empty() {
-            self.splats_only.get_or_insert("a crop".into());
-        }
         let crop = (!volumes.is_empty()).then_some(Crop { volumes });
         self.set(LayerChange::Crop(crop));
     }
@@ -69,15 +66,10 @@ impl LayerDraft {
         if let (true, Some(what)) = (meshes, &self.splats_only) {
             return Err(format!("a layer of meshes can't have {what}"));
         }
-        let mut settings = self.parts.clone();
-        if meshes {
-            // An empty crop, which a layer of meshes can't be given either.
-            settings.retain(|part| !matches!(part, LayerChange::Crop(_)));
-        }
         Ok(Edit::AddLayer {
             name: self.name.clone(),
             content,
-            settings,
+            settings: self.parts.clone(),
             select,
         })
     }

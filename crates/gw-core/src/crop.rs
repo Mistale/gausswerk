@@ -1,6 +1,8 @@
-//! Crops: boxes and spheres per layer that hide some of its splats
+//! Crops: boxes and spheres per layer that hide some of its splats or meshes
 //! everywhere (drawing, picking, selecting, export, collision), until the
-//! crop is applied (the cut splats become deleted) or removed. A crop is a
+//! crop is applied (the cut splats become deleted) or removed. A splat is
+//! cut or kept as a whole, by its center; a mesh's faces are cut along the
+//! volumes (`triangles.rs`, and `faces/crop.rs` for the layer's). A crop is a
 //! list of volumes, each keeping what's inside it or cutting it away, so
 //! several boxes can trim a layer that no single box fits. Each volume can
 //! be turned off without losing it.
@@ -8,6 +10,8 @@
 use glam::Vec3;
 
 use crate::{Command, Document, SplatState, Trs};
+
+pub(crate) mod triangles;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CropShape {
@@ -126,6 +130,13 @@ impl Crop {
         self.volumes.iter().filter(|v| v.enabled)
     }
 
+    /// What's left of it once it's applied: the volumes that are off.
+    pub(crate) fn turned_off(&self) -> Option<Self> {
+        let off = self.volumes.iter().filter(|v| !v.enabled);
+        let volumes: Vec<CropVolume> = off.copied().collect();
+        (!volumes.is_empty()).then_some(Self { volumes })
+    }
+
     /// Whether a splat centered at `local` (layer space) is kept.
     pub fn keeps(&self, local: Vec3) -> bool {
         let mut any_keep = false;
@@ -147,8 +158,12 @@ impl Crop {
 
 /// The layer-space box around the bulk of layer `layer`'s splats (or only
 /// its selected ones), leaving out far-off floaters (see
-/// [`crate::bounds::bulk_box`]): where a new crop starts.
+/// [`crate::bounds::bulk_box`]), or around all of a mesh layer's shown (or
+/// selected) faces: where a new crop starts.
 pub fn fit_box(doc: &Document, layer: usize, selected_only: bool) -> Option<(Vec3, Vec3)> {
+    if doc.layers()[layer].is_mesh() {
+        return crate::faces::fit_box(doc, layer, selected_only);
+    }
     let points: Vec<Vec3> = (0..doc.states().len())
         .filter(|&i| {
             doc.layer_of()[i] as usize == layer
@@ -173,7 +188,7 @@ pub fn cut(doc: &Document, layer: usize) -> Option<Vec<u32>> {
     )
 }
 
-/// Applies a layer's crop: the splats its volumes that are on cut become
+/// Applies a splat layer's crop: the splats its volumes that are on cut become
 /// deleted, and those volumes are removed; the ones turned off stay. Undo
 /// brings both back.
 pub(crate) struct ApplyCrop {
@@ -202,14 +217,7 @@ impl Command for ApplyCrop {
 
     fn apply(&mut self, doc: &mut Document) {
         doc.set_flags(&self.cut, SplatState::DELETED, true);
-        let off: Vec<CropVolume> = self
-            .crop
-            .volumes
-            .iter()
-            .filter(|v| !v.enabled)
-            .copied()
-            .collect();
-        doc.layer_mut(self.layer).crop = (!off.is_empty()).then_some(Crop { volumes: off });
+        doc.layer_mut(self.layer).crop = self.crop.turned_off();
     }
 
     fn revert(&mut self, doc: &mut Document) {

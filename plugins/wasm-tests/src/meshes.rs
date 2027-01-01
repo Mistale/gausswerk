@@ -2,8 +2,8 @@
 //! hidden and split off, and layers, nodes and faces that can't be.
 
 use gausswerk_plugin::editing::{
-    NewLayer, Paint, StateChange, add_mesh_layer, change_face_states, paint_faces,
-    set_layer_node_visible, split_off_faces,
+    NewLayer, Paint, StateChange, add_mesh_layer, apply_crop, change_face_states, make_crop_volume,
+    open_step, paint_faces, set_layer_crop, set_layer_node_visible, split_off_faces,
 };
 use gausswerk_plugin::host::SettingValue;
 use gausswerk_plugin::mesh_io::{
@@ -91,6 +91,23 @@ fn change_material(m: &Material) -> Result<(), String> {
     let transform: Vec<f32> = used.transform().iter().map(|v| v * 2.0).collect();
     changed.set_transform(&transform)?;
     m.set_texture(material_texture::EMISSIVE, &changed)
+}
+
+/// Adds a layer of a triangle with a crop that cuts it along x = 0.5, and
+/// applies the same crop to layer 1, as one step.
+pub(crate) fn crop_meshes() -> Result<(), String> {
+    let unturned = (1.0, 0.0, 0.0, 0.0);
+    let half = make_crop_volume("box", (0.0, 0.0, 0.0), unturned, (0.5, 2.0, 1.0))?;
+    let step = open_step("Crop Meshes")?;
+    set_layer_crop(1, &[&half], "Crop")?;
+    apply_crop(1, "Apply Crop")?;
+    let layer = NewLayer::new("Cropped");
+    layer.set_crop(&[&half]);
+    let scene = MeshBuilder::new();
+    add_triangle(&scene, scene.add_mesh("Triangle")?, None)?;
+    add_mesh_layer(&layer, scene, false, "Add Cropped")?;
+    drop(step);
+    Ok(())
 }
 
 /// Asks for layers and nodes that can't be: their errors are the status.

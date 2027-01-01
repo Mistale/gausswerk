@@ -204,8 +204,8 @@ pub enum Edit {
     },
     /// Bends the selected splats by a lattice moved from its rest shape.
     Deform { lattice: Lattice },
-    /// Deletes the splats a layer's crop leaves out, whatever is there when
-    /// it's applied.
+    /// Deletes the splats a layer's crop leaves out, or cuts its meshes along
+    /// the crop, whatever is there when it's applied.
     ApplyCrop { layer: usize },
     /// Keeps the first `keep` SH bands (0 to 3) of a layer's splats.
     ReduceSh { layer: usize, keep: u8 },

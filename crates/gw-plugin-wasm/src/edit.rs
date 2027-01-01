@@ -361,15 +361,6 @@ impl Host for State {
         label: String,
     ) -> HostResult {
         let volumes = self.crop_volumes(&volumes)?;
-        if with_document(|doc| {
-            doc.layer_facts()
-                .get(layer as usize)
-                .is_some_and(|l| l.meshes)
-        })? {
-            return Ok(Err(format!(
-                "layer {layer} holds meshes, which have no crop"
-            )));
-        }
         let crop = (!volumes.is_empty()).then_some(Crop { volumes });
         self.change_layer(layer, label, LayerChange::Crop(crop))
     }

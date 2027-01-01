@@ -7,7 +7,8 @@ use gw_maths::segment_distance;
 use rayon::prelude::*;
 
 use super::{FaceHits, FaceSet, PlacedPrimitive, bit};
-use crate::mesh::Id;
+use crate::crop::Crop;
+use crate::mesh::{Id, Primitive};
 use crate::selection::rasterize_polygon;
 use crate::{DepthLimit, Document, SelectionMode, SelectionShape};
 
@@ -47,6 +48,8 @@ struct StrokeKey {
     /// Per placed primitive: its key, transform, and the ids of its hidden
     /// and locked sets (hidden faces aren't seen, neither can be hit).
     placed: Vec<(PlacedPrimitive, Mat4, Option<Id>, Option<Id>)>,
+    /// The mesh layers' crops.
+    crops: Vec<(usize, Crop)>,
 }
 
 impl StrokeKey {
@@ -63,12 +66,17 @@ impl StrokeKey {
                 (p.key, p.matrix, hidden, locked)
             })
             .collect();
+        let crops = doc.layers().iter().enumerate();
+        let crops = crops.filter(|(_, l)| l.is_mesh());
         Self {
             view,
             proj,
             size,
             whole,
             placed,
+            crops: crops
+                .filter_map(|(i, l)| Some((i, l.crop.clone()?)))
+                .collect(),
         }
     }
 }
@@ -112,7 +120,8 @@ struct StrokePrimitive {
     /// Each triangle's corners in viewport pixels (`NAN` behind a
     /// perspective camera), for `whole`.
     corners: Vec<[Vec2; 3]>,
-    /// Hidden or locked triangles, which can't be hit (empty if none are).
+    /// Hidden, locked or cut away triangles, which can't be hit (empty if none
+    /// are).
     blocked: Vec<u32>,
     hits: Vec<u32>,
 }
@@ -183,7 +192,7 @@ impl FaceStroke {
                     first,
                     centroids,
                     corners,
-                    blocked: doc.faces().blocked(&placed.key).unwrap_or_default(),
+                    blocked: doc.blocked_faces(placed).unwrap_or_default(),
                     hits: vec![0; triangles.div_ceil(32)],
                 };
                 first += triangles as u32;
@@ -618,17 +627,14 @@ fn to_pixels(to_clip: Mat4, point: Vec3, size: [usize; 2]) -> [f32; 2] {
 /// where none is): numbered across [`crate::Snapshot::placed_primitives`] in
 /// order, each primitive's triangles after the last's. Faces too small to
 /// cover a pixel center are drawn as a point at their centroid, so they
-/// can still be picked. Hidden faces, and faces reaching behind a
-/// perspective camera, are left out.
+/// can still be picked. Hidden faces, what a crop cuts away, and faces
+/// reaching behind a perspective camera, are left out.
 pub fn render_faces(doc: &Document, view_proj: Mat4, size: [usize; 2]) -> Vec<u32> {
     let [w, h] = size;
     // Every vertex in pixels, with its depth (0 at the near plane, 1 at the
     // far one: it's linear across a triangle on screen).
     let mut vertices = Vec::new();
-    let mut triangles = Vec::new();
-    for placed in doc.placed_primitives() {
-        let p = placed.primitive;
-        let to_clip = view_proj * placed.matrix;
+    let mut add_vertices = |p: &Primitive, to_clip: Mat4| {
         let base = vertices.len() as u32;
         vertices.extend(par_map(p.positions.len(), |v| {
             let clip = to_clip * Vec3::from(p.positions[v]).extend(1.0);
@@ -642,13 +648,40 @@ pub fn render_faces(doc: &Document, view_proj: Mat4, size: [usize; 2]) -> Vec<u3
                 ndc.z,
             )
         }));
+        base
+    };
+    // Each face's corners, by its index, then those of the parts of faces
+    // that are left, whose faces `part_of` has.
+    let mut triangles = Vec::new();
+    let (mut parts, mut part_of) = (Vec::new(), Vec::new());
+    for placed in doc.placed_primitives() {
+        let p = placed.primitive;
+        let to_clip = view_proj * placed.matrix;
+        let base = add_vertices(p, to_clip);
         let hidden = doc.faces().hidden.get(&placed.key);
+        let cut = doc.cut_by_layer(&placed);
+        let shown = |t: usize| hidden.is_none_or(|h| !h.contains(t));
+        let whole = |t: usize| cut.as_ref().is_none_or(|c| c.is_whole(t));
+        let left = cut
+            .as_ref()
+            .and_then(|c| c.primitive_of(|t| shown(t) && !whole(t)));
+        if let Some((left, faces)) = left {
+            let base = add_vertices(&left, to_clip);
+            let corners = left.indices.as_chunks::<3>().0.iter();
+            parts.extend(corners.map(|t| Some(t.map(|i| base + i))));
+            part_of.extend(faces.iter().map(|t| triangles.len() as u32 + t));
+        }
         let tris = p.indices.as_chunks::<3>().0;
         triangles.extend(par_map(tris.len(), |t| {
-            let shown = hidden.is_none_or(|h| !h.contains(t));
-            shown.then(|| tris[t].map(|i| base + i))
+            (shown(t) && whole(t)).then(|| tris[t].map(|i| base + i))
         }));
     }
+    let faces = triangles.len();
+    triangles.extend(parts);
+    let face_of = |id: u32| match (id as usize).checked_sub(faces) {
+        Some(part) => part_of[part],
+        None => id,
+    };
     // Bands of rows, one worker each, each drawing only the triangles that
     // reach into it: sorted into bands first, in chunks on several threads
     // (keeping their order, so the nearer of two faces at the same depth is
@@ -690,7 +723,7 @@ pub fn render_faces(doc: &Document, view_proj: Mat4, size: [usize; 2]) -> Vec<u3
                     continue;
                 };
                 let [a, b, c] = t.map(|i| vertices[i as usize]);
-                band.triangle(id, a, b, c);
+                band.triangle(face_of(id), a, b, c);
             }
         }
     });

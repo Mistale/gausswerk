@@ -28,7 +28,6 @@ pub enum LayerChange {
     CapturedLight(f32),
     /// Splat layers only: [`Layer::light_baked`].
     LightBaked(bool),
-    /// Splat layers only.
     Crop(Option<Crop>),
     /// Splat layers only. The layer's lost capture ([`Layer::lost_capture`])
     /// goes, whether this puts another in its place or none.
@@ -49,8 +48,8 @@ pub enum LayerChange {
 
 impl LayerChange {
     /// The command that sets the part on layer `index`. A new crop deselects
-    /// the splats it cuts away, as hiding does: left selected, they'd show up
-    /// selected again once the crop changes.
+    /// the splats and faces it cuts away, as hiding does: left selected, they'd
+    /// show up selected again once the crop changes.
     pub(super) fn command(self, doc: &Snapshot, name: &str, index: usize) -> Made {
         let old = doc.layers()[index].clone();
         let mut new = old.clone();
@@ -66,13 +65,15 @@ impl LayerChange {
                 selected && !(in_layer && !crop.keeps(Vec3::from(positions[i])))
             })
         });
+        let deselect_faces =
+            new_crop.and_then(|crop| crate::faces::deselect_cut(doc, name, index, crop));
         let set = SetLayer {
             name: name.into(),
             index,
             old,
             new,
         };
-        let commands = [boxed(deselect), boxed(Some(set))];
+        let commands = [boxed(deselect), boxed(deselect_faces), boxed(Some(set))];
         Ok(Batch::of(name, commands.into_iter().flatten().collect()))
     }
 
@@ -101,10 +102,7 @@ impl LayerChange {
                 splats_only(layer)?;
                 layer.light_baked = baked;
             }
-            Self::Crop(crop) => {
-                splats_only(layer)?;
-                layer.crop = crop;
-            }
+            Self::Crop(crop) => layer.crop = crop,
             Self::Capture(capture) => {
                 splats_only(layer)?;
                 layer.capture = capture;
@@ -151,11 +149,11 @@ impl LayerChange {
             Self::Adjust(*adjust),
             Self::ContactShadows(*contact_shadows),
             Self::Relit(*relit),
+            Self::Crop(crop.clone()),
         ];
         if matches!(content, LayerContent::Splats) {
             parts.push(Self::CapturedLight(*captured_light));
             parts.push(Self::LightBaked(*light_baked));
-            parts.push(Self::Crop(crop.clone()));
             parts.push(match lost_capture {
                 Some(lost) => Self::LostCapture(lost.clone()),
                 None => Self::Capture(capture.clone()),

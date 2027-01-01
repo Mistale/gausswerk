@@ -311,10 +311,14 @@ fn move_layer_faces(
                 if bits.is_none() && soft.is_none() {
                     return p.clone();
                 }
-                let blocked = doc.faces().blocked(&PlacedPrimitive {
-                    layer,
-                    node: n,
-                    primitive: p.id,
+                let blocked = doc.blocked_faces(&Placed {
+                    key: PlacedPrimitive {
+                        layer,
+                        node: n,
+                        primitive: p.id,
+                    },
+                    primitive: p,
+                    matrix,
                 });
                 let moves = Moves {
                     matrix,

@@ -45,13 +45,25 @@ fn apply_volume(doc: &gw_core::Document, layer: usize, volume: usize) -> Option<
     ]))
 }
 
-/// How many of layer `layer`'s splats `crop` cuts.
+/// How many of layer `layer`'s splats `crop` cuts, or of its faces, partly
+/// or whole.
 fn cut_by(doc: &gw_core::Document, layer: usize, crop: &Crop) -> usize {
+    if doc.layers()[layer].is_mesh() {
+        return doc.faces_cut(layer, crop);
+    }
     let positions = &doc.splats().positions;
     doc.layer_indices(layer)
         .into_iter()
         .filter(|&i| !crop.keeps(glam::Vec3::from(positions[i as usize])))
         .count()
+}
+
+/// What layer `layer` is made of.
+fn elements(doc: &gw_core::Document, layer: usize) -> &'static str {
+    match doc.layers()[layer].is_mesh() {
+        true => "faces",
+        false => "splats",
+    }
 }
 
 /// Volume `volume` of `crop` without the others, and on.
@@ -82,8 +94,8 @@ impl LayersPanel {
         Self::change_layer(ctx, layer, name, LayerChange::Crop(crop));
     }
 
-    /// Sizes and places crop volume `volume` of layer `layer` around the
-    /// selected splats.
+    /// Sizes and places crop volume `volume` of layer `layer` around its
+    /// selected splats or faces.
     fn fit_volume(ctx: &mut EditorContext<'_>, layer: usize, volume: usize) {
         let doc = ctx.document();
         let Some(mut crop) = doc.layers()[layer].crop.clone() else {
@@ -100,7 +112,7 @@ impl LayersPanel {
         Self::change_layer(ctx, layer, "Fit Crop Volume", change);
     }
 
-    /// Removes crop volume `volume` of layer `layer`, deleting no splat.
+    /// Removes crop volume `volume` of layer `layer`, deleting nothing.
     fn remove_volume(ctx: &mut EditorContext<'_>, layer: usize, volume: usize) {
         let Some(mut crop) = ctx.document().layers()[layer].crop.clone() else {
             return;
@@ -139,25 +151,32 @@ impl LayersPanel {
             alone(crop, volume).map_or(0, |crop| cut_by(doc, layer, &crop))
         });
         form.reading(format!(
-            "{} · {} splats cut",
+            "{} · {} {} cut",
             doc.layers()[layer].name,
-            widgets::format_count(cut)
+            widgets::format_count(cut),
+            elements(doc, layer)
         ));
     }
 
     /// Makes `edit`, which deletes the splats of layer `layer` that `cuts`
-    /// cuts and removes its volumes, makes the layer the active object, and says
-    /// how many splats it deletes.
+    /// cuts, or cuts its faces, and removes its volumes, makes the layer the
+    /// active object, and says how many it was.
     fn apply_crop(
         ctx: &mut EditorContext<'_>,
         layer: usize,
         (name, edit): (&str, Edit),
         cuts: &Crop,
     ) {
-        let deleted = cut_by(ctx.document(), layer, cuts);
+        let doc = ctx.document();
+        let done = if doc.layers()[layer].is_mesh() {
+            "Cut"
+        } else {
+            "Deleted"
+        };
+        let (count, what) = (cut_by(doc, layer, cuts), elements(doc, layer));
         ctx.edit(name, edit);
         ctx.set_active_layer(layer);
-        ctx.say(format!("Deleted {} splats", widgets::format_count(deleted)));
+        ctx.say(format!("{done} {} {what}", widgets::format_count(count)));
     }
 
     /// "Apply all volumes", for layer `layer`'s `crop`.
@@ -169,7 +188,7 @@ impl LayersPanel {
     ) {
         let hint = match crop.is_on() {
             true => {
-                "Delete the splats the layer's crop volumes cut away, and remove the volumes \
+                "Delete what the layer's crop volumes cut away, and remove the volumes \
                  (those turned off stay)"
             }
             false => "Every volume is off: turn one on first.",
@@ -183,7 +202,7 @@ impl LayersPanel {
     /// The commands for crop volume `volume` of layer `layer` (with
     /// `crop`): in its row's context menu and in its header's ⋯. They act
     /// on the volume without selecting it, so Fit to selection (offered while
-    /// splats of the layer are selected) can use the selection.
+    /// splats or faces of the layer are selected) can use the selection.
     pub(super) fn volume_menu(
         form: &mut Form,
         ctx: &mut EditorContext<'_>,
@@ -191,11 +210,17 @@ impl LayersPanel {
         (layer, volume): (usize, usize),
     ) {
         let doc = ctx.document();
-        let fits = ctx.counts().selected > 0 && doc.active_layer() == layer;
+        let mesh = doc.layers()[layer].is_mesh();
+        let selected = match mesh {
+            true => ctx.face_counts().selected,
+            false => ctx.counts().selected,
+        };
+        let fits = selected > 0 && doc.active_layer() == layer;
         let fit = form.button("Fit to selection").enabled(fits);
-        let fit = fit.hint(match fits {
-            true => "Size and place the volume around the selected splats.",
-            false => "Select splats of the layer first.",
+        let fit = fit.hint(match (fits, mesh) {
+            (true, _) => "Size and place the volume around the selection.",
+            (false, true) => "Select faces of the layer first.",
+            (false, false) => "Select splats of the layer first.",
         });
         if fit.clicked() {
             Self::fit_volume(ctx, layer, volume);
@@ -204,7 +229,7 @@ impl LayersPanel {
         let apply = form.button("Apply this volume").enabled(on);
         let apply = apply.hint(match on {
             true => {
-                "Delete the splats this volume cuts away, and remove it; the layer's other \
+                "Delete what this volume cuts away, and remove it; the layer's other \
                  volumes stay."
             }
             false => "The volume is off: turn it on first.",
@@ -220,7 +245,7 @@ impl LayersPanel {
         }
         form.separator();
         let remove = form.button("Remove");
-        if (remove.hint("Remove the volume; no splat is deleted.")).clicked() {
+        if (remove.hint("Remove the volume; nothing is deleted.")).clicked() {
             Self::remove_volume(ctx, layer, volume);
         }
     }

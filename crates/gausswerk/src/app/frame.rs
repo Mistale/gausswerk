@@ -483,14 +483,10 @@ impl GausswerkApp {
                 delta: Mat4::IDENTITY,
             });
         }
-        // A layer being previewed with a different node tree (a node
-        // dragged) shows that tree, and one drawn as another scene, that:
-        // the first here of a layer shows.
-        let layers_scenes = shown
-            .layers
-            .iter()
-            .filter_map(|(i, l)| Some((*i, l.mesh_scene()?.clone())));
-        let preview_scenes: Vec<_> = meshes.into_iter().rev().chain(layers_scenes).collect();
+        // Last: a primitive being moved or painted shows that.
+        self.meshes.crops.sync(doc, &shown.layers);
+        parts.extend(self.meshes.crops.shown());
+        let preview_scenes = self.meshes.preview_scenes(doc, meshes, &shown.layers);
         self.meshes
             .sync_previews(self.render_state.as_ref(), doc, &preview_scenes, &parts);
         let mut layers = gpu_sync::layer_params(doc, &shown.layers);
@@ -651,7 +647,8 @@ impl GausswerkApp {
             return (frame, scene);
         };
         let mut frame = super::jobs::view_frame(doc, request);
-        let (draws, _) = self.meshes.draws(doc, &frame.layers, &[], &[]);
+        let crops = self.meshes.crops.of_document();
+        let (draws, _) = self.meshes.draws(doc, &frame.layers, &[], &crops);
         let shadow_region = self
             .environment
             .shadow_region

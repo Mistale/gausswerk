@@ -10,7 +10,10 @@ only.
 
 ### Added
 
-- **The part a crop cuts away shows as a faint gray ghost** while one of its volumes is active, so you see what
+- **Crops work on mesh layers**: a crop volume cuts a mesh's triangles right at its surface, with no jagged
+  edge, and only for show until you apply it, as with splats. What's cut away isn't drawn, selected, exported
+  or walked on.
+- **The splats a crop cuts away show as a faint gray ghost** while one of its volumes is active, so you see what
   you're cutting. Show the cut part, in the volume's section, turns it off.
 
 ### Fixed
@@ -19,9 +22,12 @@ only.
   the layer it makes, so that it shades the captured splats around it as the mesh did. Meshes and relit
   splats can be baked in either order.
 - **Bake Lighting waits for contact shadows**: started right after a change, it left them out.
+- **Hidden faces of a mesh aren't solid** any more when you walk.
 
 ### Plugin API
 
+- `LayerChange::Crop` and `Edit::ApplyCrop` take mesh layers, and so do `set-layer-crop`, `apply-crop` and
+  `new-layer.set-crop` of sandboxed plugins. `Snapshot::unshown_faces` has the faces hidden or cut away.
 - **Breaking: `ViewSettings` has a new field, `ghost_cut`** (what a crop cuts away shows as ghosts): build one
   with `..Default::default()`. Sandboxed plugins read and set it as `view.ghost-cut` (contract 0.3.2). Plugins
   built for 0.3.0 and 0.3.1 load as before.

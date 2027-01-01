@@ -40,12 +40,6 @@ impl<'a> Flags<'a> {
         }
     }
 
-    /// Word `word` of the faces that can't be selected.
-    pub(crate) fn blocked(&self, word: usize) -> u32 {
-        let of = |words: &[u32]| words.get(word).copied().unwrap_or(0);
-        of(self.hidden) | of(self.locked)
-    }
-
     /// What's true of triangle `t`.
     pub(super) fn state(&self, t: usize) -> FaceState {
         let mut state = FaceState::empty();
