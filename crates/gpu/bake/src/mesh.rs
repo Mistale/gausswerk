@@ -43,7 +43,9 @@ pub struct BakeInput<'a> {
     pub layer: &'a LayerParams,
     /// The meshes casting the sun's shadows.
     pub shadow_casters: &'a [MeshDraw],
-    /// The light, as the mesh pass lights the meshes.
+    /// The light, as the mesh pass lights the meshes. Its contact shadows are
+    /// baked in as strong as they're shown, from more directions than the
+    /// viewport's; `layer` has to receive them.
     pub lighting: &'a Lighting,
     pub settings: &'a BakeSettings,
     /// Cameras to draw `drawn` from, lit as the splats are baked
@@ -55,7 +57,7 @@ pub struct BakeInput<'a> {
     /// meshes in the viewport: those of shown layers casting contact
     /// shadows. The sun's maps reach out to `lighting`'s
     /// [`Lighting::splat_shadow_region`], the sky's as far as its
-    /// [`Lighting::contact_shadows`] reach (their default's if off).
+    /// [`Lighting::contact_shadows`] reach.
     pub splats: Option<ShownSplats<'a>>,
 }
 
@@ -65,12 +67,6 @@ pub struct BakeSettings {
     /// Materials are shaded at least this rough: sharper highlights than
     /// degree-3 SH can hold ring, so they're blurred instead.
     pub min_roughness: f32,
-    /// The environment's light is blocked by the meshes and splats around
-    /// (casting layers'), as contact shadows block it in the viewport but
-    /// from more directions: corners, gaps and the ground under things get
-    /// darker, and diffuse light comes from where the sky is open (bent
-    /// normals).
-    pub sky_occlusion: bool,
     /// The sun's angular diameter in degrees: its shadows' edges get as soft
     /// as a disc that size makes them (0 = a point, hard edges). The real
     /// sun is 0.53°; haze makes it look bigger.
@@ -82,7 +78,6 @@ impl Default for BakeSettings {
     fn default() -> Self {
         Self {
             min_roughness: 0.5,
-            sky_occlusion: true,
             sun_size: 0.53,
             style: SplatStyle::default(),
         }

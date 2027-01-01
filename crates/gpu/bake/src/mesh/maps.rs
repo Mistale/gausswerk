@@ -12,8 +12,8 @@ use gw_render::scene::light_maps::{
 
 use super::{BakeInput, SunUniform};
 
-/// Sky directions of the bake's sky occlusion, more than the viewport's
-/// contact shadows take: they leave finer steps in soft shadows, as each
+/// Sky directions of the bake's contact shadows, more than the viewport's
+/// take: they leave finer steps in soft shadows, as each
 /// direction's shadow has a hard edge.
 const SKY_DIRECTIONS: usize = MAX_SKY_DIRECTIONS;
 
@@ -109,14 +109,15 @@ pub(super) fn sun_maps(
 }
 
 /// The sky's maps for a bake: of the meshes that block it and `input`'s
-/// splats, over the meshes and the samples.
+/// splats, over the meshes and the samples. Nothing blocks it where the
+/// viewport shows the layer without contact shadows.
 pub(super) fn sky_maps(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     renderer: &mut SceneRenderer,
     input: &mut BakeInput<'_>,
 ) -> SkyMaps {
-    if !input.settings.sky_occlusion {
+    if !input.layer.contact_shadows.receives {
         return SkyMaps::open(device);
     }
     let samples = input.placement.samples.iter();

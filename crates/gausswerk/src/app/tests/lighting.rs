@@ -235,23 +235,13 @@ fn gray_sheet(half: f32, z: f32) -> SplatCloud {
     cloud
 }
 
-/// A gray splat wall with a gray mesh square floating just in front of it,
-/// and contact shadows on; where on the screen the square shades the wall,
-/// and where it doesn't.
-fn wall_behind_a_mesh() -> Option<(Harness<'static, GausswerkApp>, [Pos2; 2])> {
-    // The wall is two sheets, so that the sky is open on their outer sides
-    // only: the light bake can't tell which side of a lone one faces out.
-    let mut wall = gray_sheet(1.0, 0.05);
-    wall.append(&gray_sheet(1.0, -0.05));
-    let mut harness = harness_with(wall)?;
-    let side = harness.state().camera.eye().z.signum();
-    let z = side * 0.13;
+/// Adds a mesh layer: a gray square at `z`, reaching `h` to each side.
+fn add_gray_square(harness: &mut Harness<'_, GausswerkApp>, h: f32, z: f32) {
     let gray = gw_core::mesh::Material {
         roughness: 1.0,
         double_sided: true,
         ..Default::default()
     };
-    let h = 0.2;
     let square = gw_core::mesh::Primitive::new(
         vec![[-h, -h, z], [h, -h, z], [h, h, z], [-h, h, z]],
         None,
@@ -265,6 +255,19 @@ fn wall_behind_a_mesh() -> Option<(Harness<'static, GausswerkApp>, [Pos2; 2])> {
     harness
         .state_mut()
         .import_mesh_layer("square.glb".into(), layer);
+}
+
+/// A gray splat wall with a gray mesh square floating just in front of it,
+/// and contact shadows on; where on the screen the square shades the wall,
+/// and where it doesn't.
+fn wall_behind_a_mesh() -> Option<(Harness<'static, GausswerkApp>, [Pos2; 2])> {
+    // The wall is two sheets, so that the sky is open on their outer sides
+    // only: the light bake can't tell which side of a lone one faces out.
+    let mut wall = gray_sheet(1.0, 0.05);
+    wall.append(&gray_sheet(1.0, -0.05));
+    let mut harness = harness_with(wall)?;
+    let side = harness.state().camera.eye().z.signum();
+    add_gray_square(&mut harness, 0.2, side * 0.13);
     light(harness.state_mut(), |l| l.contact_shadows = true);
     // Long enough for the outline of the layer added to fade, too.
     harness.run_steps(40);
@@ -314,6 +317,71 @@ fn baking_the_light_waits_for_contact_shadows() {
         (baked - relit).abs() < 3.0,
         "{baked} vs {relit}, {without} without"
     );
+}
+
+/// A light bake takes the contact shadows at the strength they're shown with.
+#[test]
+fn baking_the_light_keeps_the_contact_shadows_strength() {
+    let (mut harness, at) = or_skip!(wall_behind_a_mesh());
+    light(harness.state_mut(), |l| {
+        l.relight = true;
+        l.contact_strength = 0.3;
+    });
+    harness.run_steps(60);
+    let relit = luma_around(&mut harness, at[0]);
+    bake_wall(&mut harness);
+    harness.step();
+    let baked = luma_around(&mut harness, at[0]);
+    assert!((baked - relit).abs() < 3.0, "{baked} vs {relit}");
+}
+
+/// A mesh is baked with the contact shadows it's shown with: as strong, and
+/// none if the scene has them off or its layer doesn't receive them.
+#[test]
+fn a_baked_mesh_has_the_contact_shadows_it_showed() {
+    let shown_and_baked = |on: bool, strength: f32, receives: bool| {
+        // A mesh wall right in front of the splats, and a square in front of that.
+        let mut harness = harness_with(gray_sheet(1.0, 0.0))?;
+        let side = harness.state().camera.eye().z.signum();
+        add_gray_square(&mut harness, 0.8, side * 0.1);
+        add_gray_square(&mut harness, 0.2, side * 0.18);
+        light(harness.state_mut(), |l| {
+            l.contact_shadows = on;
+            l.contact_strength = strength;
+        });
+        let contact = gw_core::ContactShadowSettings {
+            receives,
+            ..doc(&harness).layers()[1].contact_shadows
+        };
+        let edit = gw_core::Edit::ChangeLayer {
+            layer: 1,
+            change: gw_core::LayerChange::ContactShadows(contact),
+        };
+        let named = gw_core::Named::new("Contact shadows", edit, doc(&harness));
+        assert!(receives || harness.state_mut().apply_edit(named));
+        harness.run_steps(100);
+        let at = [0.0, -0.6].map(|x| screen_pos(&harness, glam::vec3(x, 0.23, side * 0.1)));
+        // How much darker the wall is by the square than away from it.
+        let shade = |h: &mut Harness<'_, GausswerkApp>| {
+            let [near, far] = at.map(|at| luma_around(h, at));
+            near / far
+        };
+        let shown = shade(&mut harness);
+        bake_mesh(&mut harness, 1);
+        Some((shown, shade(&mut harness)))
+    };
+    let full = or_skip!(shown_and_baked(true, 1.0, true));
+    let cases = [
+        ("full", full),
+        ("weak", shown_and_baked(true, 0.3, true).unwrap()),
+        ("off", shown_and_baked(false, 1.0, true).unwrap()),
+        ("not received", shown_and_baked(true, 1.0, false).unwrap()),
+    ];
+    eprintln!("{cases:?}");
+    assert!(full.0 < 0.9, "{full:?}");
+    for (name, (shown, baked)) in cases {
+        assert!((baked - shown).abs() < 0.04, "{name}: {baked} vs {shown}");
+    }
 }
 
 /// A mesh baked into splats shades the captured ones around it as the mesh did.

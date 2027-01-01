@@ -138,13 +138,15 @@ pub(super) struct GpuSky {
 
 impl GpuSky {
     /// The maps of `clusters` (as many views each, at most [`MAX_DIRECTIONS`])
-    /// at full strength, around the up axis `up`: a direction in each.
-    pub(super) fn new(clusters: &[Cluster], up: Vec3) -> Self {
+    /// at `strength`, around the up axis `up`: a direction in each.
+    pub(super) fn new(clusters: &[Cluster], up: Vec3, strength: f32) -> Self {
         let views = clusters.first().map_or(0, |c| c.views.len());
-        Self::with_sets(clusters, up, views, 1)
+        let mut uniform = Self::with_sets(clusters, up, views, 1);
+        uniform.params[1] = strength;
+        uniform
     }
 
-    /// The same for `sets` of so many `directions` tiled in the maps, the
+    /// The same at full strength, for `sets` of so many `directions` tiled in the maps, the
     /// first of which is done.
     fn with_sets(clusters: &[Cluster], up: Vec3, directions: usize, sets: usize) -> Self {
         let mut uniform = Self::zeroed();

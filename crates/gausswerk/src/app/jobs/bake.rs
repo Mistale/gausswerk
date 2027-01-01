@@ -146,7 +146,6 @@ impl BakeTask {
             splat_frame: FrameParams::still(all, 0, false, false),
             settings: BakeSettings {
                 min_roughness: request.min_roughness,
-                sky_occlusion: request.sky_occlusion,
                 sun_size: request.sun_size,
                 style: request.style,
             },

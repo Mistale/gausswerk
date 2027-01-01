@@ -1363,6 +1363,7 @@ fn baked_meshes_are_shaded_by_the_scene_splats() {
     harness
         .state_mut()
         .import_mesh_layer("floor.glb".into(), layer);
+    light(harness.state_mut(), |l| l.contact_shadows = true);
     harness.step();
 
     let request = gw_plugin_api::BakeRequest::new(1, 0.05);

@@ -21,6 +21,9 @@ only.
 - **A mesh baked into splats keeps its contact shadow**: Splats from Mesh turns Part of the capture off for
   the layer it makes, so that it shades the captured splats around it as the mesh did. Meshes and relit
   splats can be baked in either order.
+- **Splats from Mesh bakes the contact shadows you see**: as strong as the scene's Strength, and none if they're
+  off or the mesh doesn't receive them. They were always baked in at full strength, so the splats came out darker
+  than the mesh. The panel's Sky occlusion checkbox is gone: turn contact shadows off to bake without them.
 - **Bake Lighting waits for contact shadows**: started right after a change, it left them out.
 - **Hidden faces of a mesh aren't solid** any more when you walk.
 
@@ -28,6 +31,8 @@ only.
 
 - `LayerChange::Crop` and `Edit::ApplyCrop` take mesh layers, and so do `set-layer-crop`, `apply-crop` and
   `new-layer.set-crop` of sandboxed plugins. `Snapshot::unshown_faces` has the faces hidden or cut away.
+- **Breaking: `BakeRequest` has no `sky_occlusion` any more**: a bake has the contact shadows the scene shows.
+  Remove the field where you set it. Sandboxed plugins aren't affected.
 - **Breaking: `ViewSettings` has a new field, `ghost_cut`** (what a crop cuts away shows as ghosts): build one
   with `..Default::default()`. Sandboxed plugins read and set it as `view.ghost-cut` (contract 0.3.2). Plugins
   built for 0.3.0 and 0.3.1 load as before.

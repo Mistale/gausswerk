@@ -144,8 +144,8 @@ impl SceneRenderer {
     }
 
     /// What blocks the sky over `input`'s region: its meshes, as contact
-    /// shadows pick them, and `splats` if given, as far out as they do in the
-    /// viewport ([`Lighting::contact_shadows`]; their default's if off).
+    /// shadows pick them, and `splats` if given, as much and from as far out as
+    /// in the viewport ([`Lighting::contact_shadows`]; nothing if they're off).
     pub fn sky_maps(
         &mut self,
         device: &wgpu::Device,
@@ -153,6 +153,9 @@ impl SceneRenderer {
         input: &SkyMapsInput<'_>,
         mut splats: Option<&mut ShownSplats<'_>>,
     ) -> SkyMaps {
+        let Some(contact) = input.lighting.contact_shadows else {
+            return SkyMaps::open(device);
+        };
         let casters = self.sky_casters(input.draws);
         if casters.items.is_empty() && splats.is_none() {
             return SkyMaps::open(device);
@@ -169,7 +172,7 @@ impl SceneRenderer {
         // The meshes are all in the box; splats around it block the sky from
         // farther out.
         let reach = match splats {
-            Some(_) => input.lighting.contact_shadows.unwrap_or_default().reach,
+            Some(_) => contact.reach,
             None => 0.0,
         };
         let casters_box = CasterBox { lo, hi };
@@ -200,7 +203,7 @@ impl SceneRenderer {
             draws: &draws,
         };
         let maps = self.draw_maps(device, queue, &maps, &casters, splats);
-        SkyMaps::new(device, &GpuSky::new(&[sky], up), maps)
+        SkyMaps::new(device, &GpuSky::new(&[sky], up, contact.strength), maps)
     }
 
     /// Makes the pipelines if they aren't there, and lists the splats the

@@ -50,7 +50,6 @@ pub struct BakePanel {
     /// Bake this many times as many, then merge them down to the budget.
     oversample: usize,
     min_roughness: f32,
-    sky_occlusion: bool,
     /// Degrees across.
     sun_size: f32,
     style: SplatStyle,
@@ -79,7 +78,6 @@ impl Default for BakePanel {
             // and by 0.8 they come close to a diffuse surface's match
             // (`gw_render`'s `scene::tests::mesh_bake::baked_*` measure it).
             min_roughness: 0.5,
-            sky_occlusion: true,
             sun_size: 0.53,
             style: SplatStyle {
                 opacity: 0.99,
@@ -124,7 +122,7 @@ impl Panel for BakePanel {
             });
         Some(CommandAction {
             hint: "Bakes the layer's look under the current lighting (environment, sun, \
-                   shadows, exposure, tone mapping) into a new splat layer and hides the \
+                   shadows, contact shadows, exposure, tone mapping) into a new splat layer and hides the \
                    mesh layer. Undo to change settings and bake again."
                 .into(),
             why_not,
@@ -202,14 +200,6 @@ impl BakePanel {
                  settle where splats overlap, edges and silhouettes sharpen. The settings are \
                  under Advanced.",
             );
-        form.checkbox("Sky occlusion", (&mut self.sky_occlusion, d.sky_occlusion))
-            .look(CheckboxLook::Line)
-            .hint(
-                "The meshes and splats around block the environment's light, as contact shadows do \
-                 in the viewport but from more directions: corners, gaps and the ground under \
-                 things get darker, and what light is left comes from where the sky is open. \
-                 Layers that don't cast contact shadows don't block it.",
-            );
         form.collapsing("Advanced", false, |form| self.advanced(form, &d));
     }
 }
@@ -258,7 +248,6 @@ impl BakePanel {
         let layer = &doc.layers()[index];
         let request = BakeRequest {
             min_roughness: self.min_roughness,
-            sky_occlusion: self.sky_occlusion,
             sun_size: self.sun_size,
             style: self.style,
             ..BakeRequest::new(index, spacing)

@@ -13,7 +13,7 @@ use gw_gpu::testing::device;
 use gw_gpu_train::MeshView;
 use gw_render::scene::testing::*;
 use gw_render::scene::{Sun, collect_draws};
-use gw_render::{LayerParams, SplatRenderer};
+use gw_render::{ContactShadows, LayerParams, SplatRenderer};
 
 use super::*;
 
@@ -405,10 +405,7 @@ fn baked_splats_are_shadowed_by_scene_splats() {
         splat_shadow_region: Some((Vec3::new(0.0, 0.0, -14.0), 12.0)),
         ..Default::default()
     };
-    let settings = BakeSettings {
-        sky_occlusion: false,
-        ..Default::default()
-    };
+    let settings = BakeSettings::default();
     let bake = |splats| bake_with(&wall, &[], &lighting, 0.05, &settings, None, splats);
     let Some(shaded) = bake(Some(&blocker)) else {
         eprintln!("no GPU adapter; skipping");
@@ -456,7 +453,7 @@ fn baked_splats_lose_the_sky_where_scene_splats_block_it() {
     splat_roof(&mut roof);
     let mesh_roof = self::floor(-1.5, 1.5, -8.5, -5.5, 0.0);
     let white = split_sky(0.5, 0.5);
-    let lighting = Lighting::default();
+    let lighting = contact_lighting(true);
     let settings = BakeSettings::default();
     let bake = |meshes: &[&MeshScene], splats| {
         bake_with(
@@ -534,11 +531,10 @@ fn baked_splats_lose_the_sky_where_meshes_block_it() {
     // bent normal changes nothing, so what's left is the share lost.
     let floor = floor(-6.0, 6.0, -14.0, -2.0, -2.0);
     let wall = small_wall();
-    let lighting = Lighting::default();
     let white = split_sky(0.5, 0.5);
-    let bake = |sky_occlusion| {
-        let settings = BakeSettings {
-            sky_occlusion,
+    let bake = |contact_shadows| {
+        let lighting = Lighting {
+            contact_shadows,
             ..Default::default()
         };
         bake_with(
@@ -546,16 +542,22 @@ fn baked_splats_lose_the_sky_where_meshes_block_it() {
             &[&wall],
             &lighting,
             0.05,
-            &settings,
+            &BakeSettings::default(),
             Some(&white),
             None,
         )
     };
-    let Some(on) = bake(true) else {
+    let full = ContactShadows::default();
+    let Some(on) = bake(Some(full)) else {
         eprintln!("no GPU adapter; skipping");
         return;
     };
-    let off = bake(false).unwrap();
+    let weak = ContactShadows {
+        strength: 0.3,
+        ..full
+    };
+    let weak = bake(Some(weak)).unwrap();
+    let off = bake(None).unwrap();
     // The baked display color (green) of the splat nearest `p`, in linear
     // light: the floor's light is well below where tone mapping bends.
     let color = |cloud: &SplatCloud, p: Vec3| {
@@ -578,6 +580,10 @@ fn baked_splats_lose_the_sky_where_meshes_block_it() {
             (ratio - expected).abs() < 0.04,
             "at z {z}: {ratio} vs {expected}"
         );
+        // At less strength, that much less is lost.
+        let weak = color(&weak, p) / color(&off, p);
+        let expected = 1.0 - 0.3 * (1.0 - ratio);
+        assert!((weak - expected).abs() < 0.01, "{weak} vs {expected}");
     }
     let aside = Vec3::new(-5.0, -2.0, -7.0);
     assert!((color(&on, aside) / color(&off, aside) - 1.0).abs() < 0.01);

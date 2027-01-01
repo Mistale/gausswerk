@@ -8,8 +8,9 @@ use crate::{JobError, Progress, RefineRequest};
 
 /// What [`crate::ToolAction::BakeMesh`] bakes, and how. Build it from
 /// [`BakeRequest::new`] with the struct update syntax,
-/// `BakeRequest { sky_occlusion: false, ..BakeRequest::new(layer, spacing) }`,
-/// so that fields added later get their defaults.
+/// `BakeRequest { sun_size: 0.0, ..BakeRequest::new(layer, spacing) }`,
+/// so that fields added later get their defaults. The light is the scene's, as
+/// the viewport shows it, contact shadows included.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BakeRequest {
     /// Index of a mesh layer.
@@ -19,8 +20,6 @@ pub struct BakeRequest {
     /// Materials are lit at least this rough: degree-3 SH can't hold
     /// sharper highlights.
     pub min_roughness: f32,
-    /// The meshes around block the environment's light (ambient occlusion).
-    pub sky_occlusion: bool,
     /// The sun's angular diameter in degrees, for soft shadow edges.
     pub sun_size: f32,
     pub style: SplatStyle,
@@ -86,14 +85,13 @@ impl BakeLightRequest {
 
 impl BakeRequest {
     /// Mesh layer `layer` baked with splats `spacing` apart: materials at
-    /// least half rough, sky occlusion on, the real sun's size (0.53°) and
-    /// the default splat style.
+    /// least half rough, the real sun's size (0.53°) and the default splat
+    /// style.
     pub fn new(layer: usize, spacing: f32) -> Self {
         Self {
             layer,
             spacing,
             min_roughness: 0.5,
-            sky_occlusion: true,
             sun_size: 0.53,
             style: SplatStyle::default(),
         }
