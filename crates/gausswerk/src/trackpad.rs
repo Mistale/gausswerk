@@ -52,7 +52,7 @@ pub(crate) struct Trackpad {
 
 impl Trackpad {
     /// Follows the trackpad over the app's window. `None` where that fails:
-    /// its wheel messages then come as before.
+    /// the app then gets the trackpad's gestures as wheel messages.
     pub(crate) fn new(cc: &eframe::CreationContext<'_>) -> Option<Self> {
         // Tests have no window.
         let RawWindowHandle::Win32(handle) = cc.window_handle().ok()?.as_raw() else {

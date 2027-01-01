@@ -140,7 +140,8 @@ pub(crate) struct AddedSplats {
 
 impl AddedSplats {
     /// The world box around each of the layers of `doc` that are drawn as
-    /// `layers` say and cast contact shadows as added ones; none while those are off.
+    /// `layers` say and cast contact shadows as added ones; none while those
+    /// are off.
     pub(crate) fn get(
         &mut self,
         doc: &gw_core::Document,

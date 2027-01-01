@@ -134,9 +134,10 @@ const MAX_LAYERS: u32 = 256u;
 // splats on the camera's side of `u.grid_plane`, then from word `u.prepass.z`
 // seven words per splat: the center in NDC (2 × f32), the half axes in pixels
 // (`Shaded::major/minor`, f16 pairs), the color (rg, ba as f16 pairs) and the
-// depth again, with the splat's `MARK`. Depths come first so that `cs_compact` reads only them; the
-// record repeats it so that `vs_projected`, which reads the records in draw
-// order, scattered over the buffer, reads one place per splat, not two.
+// depth again, with the splat's `MARK`. Depths come first so that
+// `cs_compact` reads only them; the record repeats it so that
+// `vs_projected`, which reads the records in draw order, scattered over the
+// buffer, reads one place per splat, not two.
 @group(0) @binding(9) var<storage, read_write> projected_out: array<u32>;
 // Per workgroup of `cs_project`: how many splats it draws, then
 // (`cs_offsets`) where its entries of the list start. After those, for
@@ -893,8 +894,9 @@ fn write_draws(n: u32) {
 
 // One workgroup: turns `group_counts` into each workgroup's first entry
 // (an exclusive prefix sum over `u.prepass.w` of them), and writes how many
-// to sort and draw and the frame's range of depths. Each thread sums a run of counts, the runs' sums are
-// scanned, and each thread then writes its run's offsets.
+// to sort and draw and the frame's range of depths. Each thread sums a run of
+// counts, the runs' sums are scanned, and each thread then writes its run's
+// offsets.
 @compute @workgroup_size(256)
 fn cs_offsets(@builtin(local_invocation_index) lid: u32) {
     if lid == 0u {

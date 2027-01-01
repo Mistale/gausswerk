@@ -68,8 +68,8 @@ struct Sky {
     cluster_hi: array<vec4<f32>, 4>,
 };
 
-// Not a uniform: neighboring pixels read different sets' views, which took
-// twice as long from one.
+// Not a uniform: neighboring pixels read different sets' views, which is
+// much slower from one.
 @group(0) @binding(6) var<storage, read> sky: Sky;
 @group(0) @binding(7) var sky_maps: texture_depth_2d_array;
 
